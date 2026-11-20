@@ -128,16 +128,29 @@ interface = opts[0].build(strain_fraction=0.5, shift=best_shift)   # rebuilt at 
 For anthracene (1 1 0) / maleic anhydride (1 1 0) T0 the least-strained cell (1,348 Å², 0.81 %,
 B rotated 88.3°) crosses every C=C with the C9···C10 axes (0 of 26 compatible). The same-size
 cell at 0.99 % (−32.6°) makes all 26 compatible and lines up 6 at its best registry; the
-1,141 Å² cell at 1.51 % (6.1°) lines up 11 of 22. The showcase page uses the least-strained fully
-compatible cell (−32.6°) as its default. This is a geometric screen: the groups are still about
-8 Å apart vertically at a 3 Å atom-to-atom gap, and no energies are involved.
+1,141 Å² cell at 1.51 % (6.1°) lines up 11 of 22. This is a geometric screen: the groups are
+still about 8 Å apart vertically at a 3 Å atom-to-atom gap, and no energies are involved.
 
-Maleic anhydride (1 0 0) T2 is a strong alternative to (1 1 0). BFDH ranks it only 8th (the 2₁ axis
-halves its layer spacing), but its relaxed γ is the lowest computed (111.6 mJ/m²). On anthracene
-(1 1 0) its fully compatible cell (1,452 Å², 1.17 %) lines up 13 of 28 sites. Its least-strain cell
-(0.62 %) again crosses every C=C. For orthorhombic (h 0 0) and (0 0 l) faces the
-terminations related by the 2₁ axis along the normal score identically: their contact layers are
-180° in-plane copies, and a C=C axis is unchanged by a 180° turn.
+Maleic anhydride (1 0 0) T2 is the better partner. BFDH ranks it only 8th (the 2₁ axis halves its
+layer spacing), but its relaxed γ is the lowest computed (111.6 mJ/m²) and it has the lowest
+cleavage work. On anthracene (1 1 0) its fully compatible cell (1,452 Å², 1.17 %, B rotated 111.2°)
+lines up 12 of 28 sites at the best registry on 18 Å slabs. Its least-strain cell (0.62 %) again
+crosses every C=C. For orthorhombic (h 0 0) and (0 0 l) faces the terminations related by the 2₁
+axis along the normal score identically: their contact layers are 180° in-plane copies, and a C=C
+axis is unchanged by a 180° turn.
+
+Screening the three easiest cleavage planes of each crystal against each other (relaxed
+W<sub>cl</sub>; 9 pairs, cells ≤ 3 %, 18 Å slabs, built at the best registry):
+
+| Anthracene × maleic anhydride | Diels–Alder pick | Lined up |
+|---|---|---|
+| (1 1 0) × (1 0 0) T2 (recommended) | 1,452 Å², 1.17 % | 12 / 28 |
+| (0 0 1) × (1 0 0) T2 | 1,446 Å², 1.13 % | 23 / 56 (rings 4.4 Å down) |
+| (0 0 1) × (1 1 0) T0 | 1,136 Å², 0.66 % | 13 / 44 |
+| (2 0 −1) × (1 0 0) T2 | 1,366 Å², 2.37 % | 12 / 24 (rings 1.8 Å down) |
+| (1 1 0) × (1 1 0) T0 | 1,348 Å², 0.99 % | 6 / 26 |
+
+The showcase page opens on the recommended pair and shows all nine.
 
 ## Properties with an MLIP
 
@@ -264,15 +277,18 @@ Relaxed γ (mJ/m², lowest termination) and Wulff area fractions:
 | maleic anhydride (0 1 1) T0 | 151.5 | 152.7 | 150.2 | 5.9 % |
 | maleic anhydride (0 0 1) T0 | 133.1 | 133.4 | 132.9 | 2.7 % |
 
-The three Wulff shapes (20 Å, 50 Å, fit) agree within about 1 % of area for every face.
+The three Wulff shapes (20 Å, 50 Å, fit) agree within about 1 % of area for every face. Anthracene (2 0 −1), 5th by BFDH and missing from the first runs, has the second-lowest γ. Maleic anhydride (0 1 0) only appears on the shape through its T2 termination, which the first runs skipped.
 
 ### Fracture and growth: cleavage and attachment energies
 
 The Wulff shape is the equilibrium shape. Two other questions need other quantities.
 
 **Which planes a crystal breaks along** (milling, impact). Use the cleavage work W<sub>cl</sub> = 2γ
-of the surface as cut, before it relaxes: the Griffith energy per area of a new crack. Take it from
-`surface_energy(..., relax=False)`, or better from the unrelaxed linear fit over 20–50 Å slabs.
+of the relaxed surfaces: the Griffith energy per area of a new crack. Surface molecules relax within
+picoseconds, about the time a fast crack tip needs to cross one molecular spacing, and fragments have
+far longer than that afterwards. Take γ from the relaxed linear fit over 20–50 Å slabs. The
+unrelaxed 2γ (`surface_energy(..., relax=False)`) is the ideal brittle-cleavage limit, an upper
+bound for atoms that cannot respond while the crack passes.
 
 **Which faces a grown crystal shows**. Use the attachment-energy model:
 
@@ -286,19 +302,18 @@ shape = attachment_energy_shape(relaxed, rows)   # Wulff construction with |E_at
 - **Growth rate.** A face grows at a rate proportional to |E<sub>att</sub>|, using its most strongly bound slice.
 - **Command line:** `examples/attachment_energies.py` runs every termination of the given faces. Each slice is a single unrelaxed point, so the whole set takes about a minute on the cluster.
 
-UMA `omc` results (W<sub>cl</sub> from the unrelaxed 20–50 Å fit, mJ/m²; E<sub>att</sub> in kJ/mol):
+UMA `omc` results (W<sub>cl</sub> = 2γ from the relaxed 20–50 Å fit, unrelaxed in brackets, mJ/m²;
+E<sub>att</sub> in kJ/mol):
 
 | Crystal | Easiest cleavage planes (W<sub>cl</sub>) | Weakest attachment (E<sub>att</sub>/E<sub>latt</sub>) | Growth shape |
 |---|---|---|---|
-| anthracene | (0 0 1) 154; (2 0 −1) 179; (1 1 0) 188 | (0 0 1) −25.9 (0.24) | (0 0 1) 48 %, (1 0 −1) 23 %, (1 1 0) 15 %, (1 1 −1) 11 % |
-| maleic anhydride | (1 0 1) T0 234; (1 0 0) T2 236; (1 1 0) T0 254 | (0 1 0) T2 −18.0 (0.24) | (0 1 0) 43 %, (1 0 0) 30 %, (0 0 1) 15 %, (1 0 1) 12 % |
+| anthracene | (0 0 1) 153 (154); (2 0 −1) 180 (179); (1 1 0) 187 (188) | (0 0 1) −25.9 (0.24) | (0 0 1) 48 %, (1 0 −1) 23 %, (1 1 0) 15 %, (1 1 −1) 11 % |
+| maleic anhydride | (1 0 0) T2 223 (236); (1 0 1) T0 226 (234); (1 1 0) T0 236 (254); (1 2 0) T1 251 (285) | (0 1 0) T2 −18.0 (0.24) | (0 1 0) 43 %, (1 0 0) 30 %, (0 0 1) 15 %, (1 0 1) 12 % |
 
 - **Anthracene:** (0 0 1) is both the easiest cleavage plane and the slowest-growing face, which matches its known (0 0 1) plate habit and flaky cleavage. The equilibrium shape does not show this.
-- **Maleic anhydride:** the two measures differ. Per area, (1 0 1) and (1 0 0) cleave most easily. Per molecule, (0 1 0) attaches most weakly, because its 11 Å slices hold more molecules per area. For fracture experiments the per-area W<sub>cl</sub> is the relevant measure.
+- **Relaxed or unrelaxed:** for anthracene it makes no difference (at most 3 mJ/m²). For maleic anhydride relaxation lowers 2γ by 8–35 mJ/m² and reorders the planes: (1 0 0) T2 overtakes (1 0 1) T0, and (1 2 0) T1 and (1 1 0) T1 move ahead of (0 0 1) T0.
+- **Maleic anhydride:** the two measures differ. Per area, (1 0 0) and (1 0 1) cleave most easily. Per molecule, (0 1 0) attaches most weakly, because its 11 Å slices hold more molecules per area. For fracture experiments the per-area W<sub>cl</sub> is the relevant measure.
 - **After fracture:** fragment surfaces relax locally, but at room temperature molecules don't move far enough to reshape a fragment towards the Wulff shape.
-Anthracene (2 0 −1), 5th by BFDH and missing from the first runs, has the second-lowest γ. Maleic
-anhydride (0 1 0) only appears on the shape through its T2 termination, which the first runs
-skipped.
 
 ## Caveats
 

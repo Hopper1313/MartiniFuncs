@@ -452,6 +452,121 @@ class ScorerTests(unittest.TestCase):
             interfaces.interface_options(crystal, (0, 0, 1), stretched, (0, 0, 1), sort="size", **kw)
 
 
+class MechanicsTests(unittest.TestCase):
+    @staticmethod
+    def isotropic(E=10.0, nu=0.3):
+        lam, mu = E * nu / ((1 + nu) * (1 - 2 * nu)), E / (2 * (1 + nu))
+        C = np.zeros((6, 6))
+        C[:3, :3] = lam
+        C[np.arange(3), np.arange(3)] = lam + 2 * mu
+        C[np.arange(3, 6), np.arange(3, 6)] = mu
+        return C
+
+    def test_point_group_average(self):
+        from ase.build import bulk
+        from MartiniFuncs.crystals import mechanics
+        cu = bulk("Cu", "fcc", a=3.6, cubic=True)
+        ops = mechanics.point_group_rotations(cu)
+        self.assertEqual(len(ops), 48)
+        rng = np.random.default_rng(3)
+        A = rng.normal(size=(6, 6))
+        C = A @ A.T + 6 * np.eye(6)                      # arbitrary, positive definite, no symmetry
+        Cs = mechanics.symmetrize_stiffness(C, cu)
+        for R in ops:                                    # invariant under every operation
+            np.testing.assert_allclose(mechanics.rotate_stiffness(Cs, R), Cs, atol=1e-9)
+        self.assertAlmostEqual(Cs[0, 0], Cs[1, 1], places=9)   # cubic form
+        self.assertAlmostEqual(Cs[0, 0], Cs[2, 2], places=9)
+        self.assertAlmostEqual(Cs[3, 3], Cs[5, 5], places=9)
+        self.assertAlmostEqual(Cs[0, 1], Cs[1, 2], places=9)
+        self.assertAlmostEqual(Cs[0, 3], 0.0, places=9)
+        iso = self.isotropic()                           # an isotropic tensor is left unchanged
+        np.testing.assert_allclose(mechanics.symmetrize_stiffness(iso, cu), iso, atol=1e-9)
+
+    def test_isotropic_moduli_and_directions(self):
+        from MartiniFuncs.crystals import mechanics
+        E, nu = 10.0, 0.3
+        C = self.isotropic(E, nu)
+        m = mechanics.moduli(C)
+        for tag in ("voigt", "reuss", "hill"):
+            self.assertAlmostEqual(m[f"youngs_modulus_{tag}"], E, places=8)
+            self.assertAlmostEqual(m[f"poisson_ratio_{tag}"], nu, places=8)
+        self.assertAlmostEqual(m["bulk_modulus_hill"], E / (3 * (1 - 2 * nu)), places=8)
+        self.assertAlmostEqual(m["universal_anisotropy"], 0.0, places=8)
+        rng = np.random.default_rng(1)
+        for _ in range(5):
+            n = rng.normal(size=3)
+            m_ = np.cross(n, rng.normal(size=3))
+            self.assertAlmostEqual(mechanics.directional_youngs(C, n), E, places=8)
+            self.assertAlmostEqual(mechanics.shear_modulus(C, n, m_), E / (2 * (1 + nu)), places=8)
+            self.assertAlmostEqual(mechanics.poisson_ratio(C, n, m_), nu, places=8)
+            self.assertAlmostEqual(mechanics.linear_compressibility(C, n), (1 - 2 * nu) / E, places=10)
+        Q = mechanics.inplane_stiffness(C)
+        np.testing.assert_allclose(Q, E / (1 - nu ** 2) * np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu) / 2]]), atol=1e-10)
+        self.assertAlmostEqual(mechanics.biaxial_modulus(Q), E / (1 - nu), places=8)
+
+    def test_rotation_is_consistent(self):
+        from MartiniFuncs.crystals import mechanics
+        rng = np.random.default_rng(2)
+        A = rng.normal(size=(6, 6))
+        C = A @ A.T + 6 * np.eye(6)                      # a generic stable anisotropic stiffness
+        q, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+        R = q * np.sign(np.linalg.det(q))
+        Cr = mechanics.rotate_stiffness(C, R)
+        np.testing.assert_allclose(mechanics.rotate_stiffness(Cr, R.T), C, atol=1e-9)
+        n = rng.normal(size=3)
+        self.assertAlmostEqual(mechanics.directional_youngs(C, n), mechanics.directional_youngs(Cr, R @ n), places=8)
+        # (Voigt eigenvalues are not rotation invariant with engineering shear; positive-definiteness is)
+        self.assertEqual(np.linalg.eigvalsh(Cr).min() > 0, np.linalg.eigvalsh(C).min() > 0)
+
+    def test_free_face_strain_energy_matches_a_direct_calculation(self):
+        """End to end, exactly at second order: bulk C -> slab frame -> free-face in-plane stiffness Q.
+
+        The bulk crystal is rotated into the (1 0 1) slab frame, strained in plane by eps, and its
+        energy minimised over the three out-of-plane strains (faces free: sigma_zz = sigma_yz =
+        sigma_xz = 0); clamped ions, so the result must equal 1/2 e.Q.e times the volume.
+        """
+        from scipy.optimize import minimize
+        from MartiniFuncs.crystals import mechanics
+        with tempfile.TemporaryDirectory() as tmp:
+            crystal = cif.read_cif(write_cif_text(benzene_cif(), tmp))
+        calc = ToyMolecularCalculator()
+        # a stress-free reference: under residual stress sigma_0 the energy curvature and the
+        # stress-strain slope differ by terms of order sigma_0 / C
+        crystal, _ = bulk.relax_bulk(crystal, calc, fmax=5e-3, steps=3000, symmetrize=False)
+        el = bulk.elastic_constants(crystal, calc, deltas=(0.001,), relax=False)
+        self.assertLess(el["asymmetry"], 0.01)
+        slab = slabs.build_slab(crystal, (1, 0, 1), layers=1)
+        R = mechanics.slab_rotation(crystal, slab)
+        base = crystal.atoms.copy()
+        base.positions = base.positions @ R.T
+        base.set_cell(base.cell.array @ R.T, scale_atoms=False)
+
+        def energy(eps2, x):
+            F = np.eye(3)
+            F[:2, :2] += eps2
+            F[2, 2] += x[0]
+            F[1, 2] = F[2, 1] = x[1] / 2
+            F[0, 2] = F[2, 0] = x[2] / 2
+            a = base.copy()
+            a.set_cell(a.cell.array @ F, scale_atoms=True)
+            a.calc = calc
+            return a.get_potential_energy()
+
+        def relaxed_energy(eps2):
+            return minimize(lambda x: energy(eps2, x), np.zeros(3), method="Nelder-Mead",
+                            options={"xatol": 1e-7, "fatol": 1e-10, "maxiter": 4000}).fun
+
+        eps = np.array([[0.002, 0.0008], [0.0008, -0.0012]])
+        direct = (relaxed_energy(eps) + relaxed_energy(-eps) - 2 * relaxed_energy(0 * eps)) / 2
+        Q = mechanics.inplane_stiffness(mechanics.rotate_stiffness(el["C_GPa"], R))
+        pred = mechanics.strain_energy_density(Q, eps) * base.get_volume() * 1e-30 / 1.602176634e-19
+        self.assertGreater(direct, 0)
+        self.assertLess(abs(direct - pred) / pred, 0.05, (direct, pred))
+        # and clamping the faces instead (no out-of-plane relaxation) must cost more
+        clamped = (energy(eps, np.zeros(3)) + energy(-eps, np.zeros(3)) - 2 * energy(0 * eps, np.zeros(3))) / 2
+        self.assertGreater(clamped, direct)
+
+
 class PropertyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -571,7 +686,7 @@ class PropertyTests(unittest.TestCase):
             path = write_cif_text(benzene_cif(), tmp)
             results = run_crystal_workflow(path, self.calc, Path(tmp) / "out", faces=[(1, 0, 0), (0, 1, 0), (0, 0, 1)],
                                            n_terminations=1,
-                                           layers=2, min_lengths=None, bulk_fmax=0.05, slab_fmax=0.1,
+                                           layers=2, min_lengths=None, bulk_fmax=0.05, bulk_stress_tol=None, slab_fmax=0.1,
                                            compute_eos=False, symmetrize=False, log=lambda *a: None)
             saved = json.loads((Path(tmp) / "out" / "results.json").read_text())
             self.assertEqual(len(saved["surfaces"]), 3)
@@ -581,7 +696,7 @@ class PropertyTests(unittest.TestCase):
             # two face families cannot close a Wulff shape: reported, not raised
             partial = run_crystal_workflow(path, self.calc, Path(tmp) / "out2", faces=[(0, 1, 0), (0, 0, 1)],
                                            n_terminations=1, layers=2, min_lengths=None, bulk_fmax=0.05,
-                                           slab_fmax=0.1, compute_eos=False, symmetrize=False, log=lambda *a: None)
+                                           bulk_stress_tol=None, slab_fmax=0.1, compute_eos=False, symmetrize=False, log=lambda *a: None)
             self.assertIn("error", partial["wulff"])
 
 

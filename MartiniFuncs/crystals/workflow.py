@@ -47,7 +47,7 @@ def _save(path, results):
 
 def run_crystal_workflow(cif, calculator, out_dir, *, faces=None, max_index=2, n_faces=6, n_terminations=2,
                          min_thickness=12.0, layers=None, vacuum=15.0, min_lengths=10.0, max_atoms=None,
-                         bulk_fmax=0.01, slab_fmax=0.02, relax_slabs=True, n_fixed_layers=1, symmetrize=True,
+                         bulk_fmax=0.01, bulk_stress_tol=0.002, slab_fmax=0.02, relax_slabs=True, n_fixed_layers=1, symmetrize=True,
                          compute_eos=True, compute_elastic=False, removal_energies=False, removal_min_length=15.0,
                          gas_box=None, read_options=None, log=print):
     """Run the full workflow; returns the results dict (also in out_dir/results.json)."""
@@ -56,7 +56,7 @@ def run_crystal_workflow(cif, calculator, out_dir, *, faces=None, max_index=2, n
     calc = resolve(calculator)
     results = {"cif": str(cif), "calculator": describe(calc), "settings": {
         "max_index": max_index, "n_faces": n_faces, "n_terminations": n_terminations, "min_thickness": min_thickness,
-        "layers": layers, "vacuum": vacuum, "min_lengths": min_lengths, "bulk_fmax": bulk_fmax,
+        "layers": layers, "vacuum": vacuum, "min_lengths": min_lengths, "bulk_fmax": bulk_fmax, "bulk_stress_tol": bulk_stress_tol,
         "slab_fmax": slab_fmax, "relax_slabs": relax_slabs, "n_fixed_layers": n_fixed_layers}}
     path = out / "results.json"
     t0 = time.time()
@@ -75,7 +75,7 @@ def run_crystal_workflow(cif, calculator, out_dir, *, faces=None, max_index=2, n
     _save(path, results)
     log(f"[gas] {results['gas']}")
 
-    relaxed, bulk = relax_bulk(crystal, calc, fmax=bulk_fmax, symmetrize=symmetrize)
+    relaxed, bulk = relax_bulk(crystal, calc, fmax=bulk_fmax, symmetrize=symmetrize, stress_tol_GPa=bulk_stress_tol)
     write_cif(relaxed, out / "bulk_relaxed.cif")
     write(out / "bulk_relaxed.extxyz", relaxed.atoms)
     results["bulk"] = bulk

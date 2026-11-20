@@ -3,7 +3,9 @@
     crystal_calculator("uma")          fairchem UMA, task "omc" (molecular crystals, PBE-D3 data)
     crystal_calculator("mace-off")     MACE-OFF23 (organic molecules and crystals; H C N O F P S Cl Br I)
     crystal_calculator("mace-mp")      MACE-MP-0 foundation model, with D3 dispersion by default
-    crystal_calculator("mace", model=path)  any MACE model file
+    crystal_calculator("mace-omol", model=path)  MACE-OMOL-0 (wB97M-VV10 molecules; head "omol",
+                                       charge 0 / spin multiplicity 1 unless atoms.info says otherwise)
+    crystal_calculator("mace", model=path)  any MACE model file (head= for multi-head models)
     crystal_calculator("emt")          ASE EMT: no physics for organics, for tests only
 
 UMA task heads are different levels of theory: "omc" is PBE+D3 molecular
@@ -25,11 +27,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-CALCULATORS = ("uma", "mace-off", "mace-mp", "mace", "emt")
+CALCULATORS = ("uma", "mace-off", "mace-mp", "mace-omol", "mace", "emt")
 
 
 def crystal_calculator(name, *, model=None, task="omc", device="cpu", dispersion=None, dtype="float64",
-                       ncpus=None, inference_settings=None):
+                       ncpus=None, inference_settings=None, head=None):
     """A ready ASE calculator; see the module docstring for names and models."""
     if ncpus:
         from ..optimize.engine import set_threads
@@ -49,7 +51,19 @@ def crystal_calculator(name, *, model=None, task="omc", device="cpu", dispersion
             from fairchem.core.calculate import pretrained_mlip
             unit = pretrained_mlip.get_predict_unit(str(model), device=device,
                                                     inference_settings=inference_settings)
-        return FAIRChemCalculator(unit, task_name=task)
+        if task != "omol":
+            return FAIRChemCalculator(unit, task_name=task)
+
+        # the omol head reads atoms.info["spin"] as the spin MULTIPLICITY (closed shell = 1), but our
+        # structure files store spin=0 (ignored by the omc head); pass a copy with the multiplicity it expects
+        class _OmolFAIRChem(FAIRChemCalculator):
+            def calculate(self, atoms, properties, system_changes):
+                atoms = atoms.copy()
+                atoms.info["spin"] = int(atoms.info.get("multiplicity", 1))
+                atoms.info["charge"] = int(atoms.info.get("charge", 0))
+                return super().calculate(atoms, properties, system_changes)
+
+        return _OmolFAIRChem(unit, task_name=task)
     if name == "mace-off":
         from mace.calculators import mace_off
         return mace_off(model=model or "medium", device=device, default_dtype=dtype)
@@ -57,11 +71,32 @@ def crystal_calculator(name, *, model=None, task="omc", device="cpu", dispersion
         from mace.calculators import mace_mp
         return mace_mp(model=model or "medium", device=device, default_dtype=dtype,
                        dispersion=True if dispersion is None else dispersion)
+    if name == "mace-omol":
+        # MACE reads atoms.info["spin"] as the spin MULTIPLICITY (default 1), while fairchem files store
+        # spin=0 for closed shells: a multiplicity of 0 gives energies of ~1e26 eV. Pass a copy with the
+        # multiplicity MACE expects (closed shell unless info["multiplicity"] says otherwise).
+        from mace.calculators import MACECalculator
+
+        class _OmolCalculator(MACECalculator):
+            def calculate(self, atoms=None, properties=None, system_changes=None, **kw):
+                if atoms is not None:
+                    atoms = atoms.copy()
+                    atoms.info["spin"] = int(atoms.info.get("multiplicity", 1))
+                    atoms.info["charge"] = int(atoms.info.get("charge", 0))
+                args = {} if properties is None else {"properties": properties}
+                if system_changes is not None:
+                    args["system_changes"] = system_changes
+                return super().calculate(atoms, **args, **kw)
+
+        if model is None:
+            raise ValueError("crystal_calculator('mace-omol') needs model=<path to MACE-omol-0-extra-large-1024.model>")
+        return _OmolCalculator(model_paths=str(model), device=device, default_dtype=dtype, head="omol")
     if name == "mace":
         if model is None:
             raise ValueError("crystal_calculator('mace') needs model=<path to a .model file>")
         from mace.calculators import MACECalculator
-        return MACECalculator(model_paths=str(model), device=device, default_dtype=dtype)
+        return MACECalculator(model_paths=str(model), device=device, default_dtype=dtype,
+                              **({"head": head} if head else {}))
     if name == "emt":
         from ase.calculators.emt import EMT
         return EMT()

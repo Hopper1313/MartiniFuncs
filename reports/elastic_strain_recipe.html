@@ -1,0 +1,316 @@
+<meta charset="utf-8">
+<title>Elastic Strain Recipe</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a sticky control bar, then the strained crystal (3D + flat projection) beside the step-by-step recipe with real numbers. Same tokens as the elasticity page. */
+:root {
+  --bg: #f4f6f8;
+  --panel: #ffffff;
+  --ink: #17202b;
+  --muted: #5a6676;
+  --line: #d9dfe6;
+  --soft: #eaeef2;
+  --accent: #3552c4;      /* strained cell */
+  --ref: #8a94a3;         /* reference cell */
+  --ant: #c9731f;
+  --mal: #13867f;
+  --pos: #2a78d6;
+  --neg: #eb6834;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141a; --panel: #161d26; --ink: #e5eaf0; --muted: #98a4b3; --line: #2a3441; --soft: #1d2631;
+    --accent: #8ea4ff; --ref: #6c7787; --ant: #f0a050; --mal: #3fc2b8; --pos: #3987e5; --neg: #d95926; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141a; --panel: #161d26; --ink: #e5eaf0; --muted: #98a4b3; --line: #2a3441; --soft: #1d2631;
+  --accent: #8ea4ff; --ref: #6c7787; --ant: #f0a050; --mal: #3fc2b8; --pos: #3987e5; --neg: #d95926; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 64px; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; }
+h2 { font-size: 22px; }
+h3 { font-size: 16px; }
+p { margin: 0; max-width: 72ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { color: var(--muted); font-size: 17px; }
+.demo-tag { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px dashed var(--accent); color: var(--accent); width: fit-content; }
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 10px; border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.ctl { display: grid; gap: 4px; }
+.ctl > span { font-size: 12px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 13px; padding: 6px 11px; border: 0; background: var(--panel); color: var(--ink); cursor: pointer; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+.seg button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg .mono { font-family: var(--font-mono); font-size: 12px; }
+input[type="range"] { width: 170px; accent-color: var(--accent); }
+.grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 880px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 12px; min-width: 0; align-content: start; }
+.viewer { position: relative; width: 100%; height: 440px; border-radius: 8px; background: var(--soft); overflow: hidden; }
+.viewer .tag { position: absolute; left: 10px; top: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); pointer-events: none; z-index: 2; }
+.viewer .hint { position: absolute; right: 10px; bottom: 8px; font-size: 11px; color: var(--muted); pointer-events: none; z-index: 2; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); align-items: center; }
+.sw { width: 14px; height: 3px; display: inline-block; vertical-align: 3px; margin-right: 6px; border-radius: 2px; }
+.note { font-size: 13px; color: var(--muted); }
+.mats { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.mat { display: inline-grid; grid-template-columns: repeat(3, auto); gap: 2px 12px; padding: 6px 12px; border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); border-radius: 6px;
+  font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.mat .hot { color: var(--accent); font-weight: 600; }
+.matlab { font-family: var(--font-display); font-size: 18px; }
+.steps { display: grid; gap: 0; counter-reset: s; }
+.step { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 12px; padding-block: 14px; border-top: 1px solid var(--line); }
+.step:first-child { border-top: 0; padding-top: 2px; }
+.step .n { font-family: var(--font-mono); font-size: 13px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; width: 28px; height: 28px; display: grid; place-items: center; }
+.step .body { display: grid; gap: 6px; min-width: 0; }
+.eq { font-family: var(--font-mono); font-size: 13px; background: var(--soft); border-radius: 6px; padding: 6px 10px; overflow-x: auto; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; }
+th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; }
+th:first-child, td:first-child { text-align: left; }
+td.mono, .mono { font-family: var(--font-mono); }
+tr.diag td { font-weight: 600; }
+.cgrid { display: grid; grid-template-columns: 26px repeat(6, minmax(0, 1fr)); gap: 2px; font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cgrid .lab { color: var(--muted); font-size: 11px; display: grid; place-items: center; }
+.cgrid .c { padding: 6px 2px; text-align: center; border-radius: 4px; background: var(--soft); color: var(--muted); }
+.cgrid .c.on { background: var(--accent); color: var(--panel); font-weight: 600; }
+svg text { font-family: var(--font-body); }
+.chart { width: 100%; height: auto; display: block; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="hero" style="display:grid;gap:12px">
+    <div class="eyebrow">MartiniFuncs.crystals · how each column of C is measured</div>
+    <h1>One strain, one relaxation, one column of the elastic tensor</h1>
+    <p class="lede">The elastic tensor is built from twelve strained copies of the relaxed crystal: each of the six Voigt strains, applied once stretching and once compressing. Pick a strain below to see what is done to the cell and molecules, and the real stresses that strain produced with UMA-omc.</p>
+    <span class="demo-tag">Demonstration: the picture exaggerates δ; the calculation uses δ = 0.5 %</span>
+  </header>
+
+  <div class="bar">
+    <div class="ctl"><span>Crystal</span><div class="seg" id="pick-crystal" role="group" aria-label="Crystal"></div></div>
+    <div class="ctl"><span>Strain component j</span><div class="seg" id="pick-j" role="group" aria-label="Voigt strain component"></div></div>
+    <div class="ctl"><span>Sign</span><div class="seg" id="pick-sign" role="group" aria-label="Sign of the strain"></div></div>
+    <div class="ctl"><span>Starting positions</span><div class="seg" id="pick-start" role="group" aria-label="Starting positions"></div></div>
+    <div class="ctl"><label for="exag"><span id="exag-label" style="font-size:12px;color:var(--muted)"></span></label><input type="range" id="exag" min="0" max="30" step="1" value="15"></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <div class="viewer" id="v3d"><span class="tag" id="vtag"></span><span class="hint">drag to rotate · scroll to zoom</span></div>
+      <div class="legend"><span><span class="sw" style="background:var(--ref)"></span>reference cell and molecules (faint)</span><span><span class="sw" style="background:var(--accent)"></span>strained cell</span><span id="mol-leg"></span></div>
+      <h3>Flat view of the same strain</h3>
+      <svg class="chart" id="flat" viewBox="0 0 520 330" role="img" aria-label="Projection of the reference and strained cells"></svg>
+      <p class="note" id="flat-note"></p>
+    </div>
+    <div class="panel">
+      <h2>The recipe for column <span id="col-name"></span></h2>
+      <div class="steps">
+        <div class="step"><span class="n">1</span><div class="body"><h3>Start from the relaxed crystal</h3>
+          <p class="note">Cell and atoms relaxed together until every stress component is below 0.002 GPa (σ⁰ ≈ 0). Its cell L has the vectors a, b, c as rows; x ∥ a, y ∥ b, z ∥ c*.</p></div></div>
+        <div class="step"><span class="n">2</span><div class="body"><h3>Strain the cell</h3>
+          <p class="note" id="eps-note"></p>
+          <div class="mats"><span class="matlab">ε =</span><div class="mat" id="eps"></div><span class="matlab">F = I + ε =</span><div class="mat" id="F"></div></div>
+          <div class="eq">L′ = L · F   (each cell vector a, b, c is multiplied by F)</div></div></div>
+        <div class="step"><span class="n">3</span><div class="body"><h3>Place the molecules</h3>
+          <p class="note" id="start-note"></p>
+          <div class="eq" id="start-eq"></div></div></div>
+        <div class="step"><span class="n">4</span><div class="body"><h3>Relax the atoms, keep the cell fixed</h3>
+          <p class="note">BFGS on atom positions only, until every force is below <span id="fmax"></span> eV/Å. The molecules shift and turn slightly to accommodate the strain; this is the relaxed-ion response a real crystal has. At the real δ the movements are tiny:</p>
+          <div class="scroll"><table id="relax"></table></div></div></div>
+        <div class="step"><span class="n">5</span><div class="body"><h3>Read the stress, take the difference</h3>
+          <p class="note">The model's stress σ = (1/V) ∂E/∂ε, in Voigt order xx yy zz yz xz xy (GPa, positive = tensile). The +δ and −δ cells give column j by central difference:</p>
+          <div class="eq" id="cd-eq"></div>
+          <div class="scroll"><table id="col"></table></div></div></div>
+        <div class="step"><span class="n">6</span><div class="body"><h3>Repeat, then symmetrize</h3>
+          <p class="note">Six strains × two signs = 12 relaxations fill the six columns. The matrix is then averaged with its transpose and over the crystal's point group (changes ≤ 0.09 GPa). The highlighted column is the one built above, after symmetrizing:</p>
+          <div class="cgrid" id="cgrid" role="table" aria-label="Final stiffness matrix with the current column highlighted"></div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="data">{"ANTCEN":{"name":"Anthracene","formula":"C14H10","cell":[[8.4659,-0.0,-0.0506],[-0.0,5.9243,0.0],[-6.3496,0.0,9.1412]],"els":["C","C","C","C","C","C","C","C","C","C","C","C","C","C","H","H","H","H","H","H","H","H","H","H","C","C","C","C","C","C","C","C","C","C","C","C","C","C","H","H","H","H","H","H","H","H","H","H"],"pos":[[-1.5823,0.2134,3.3708],[1.5823,-0.2134,-3.3708],[-0.7676,0.9735,2.566],[0.7676,-0.9735,-2.566],[-0.3743,0.5099,1.2742],[0.3743,-0.5099,-1.2742],[0.4478,1.2668,0.4273],[-0.4478,-1.2668,-0.4273],[-0.8346,-0.7897,0.834],[0.8346,0.7897,-0.834],[-1.6772,-1.5466,1.7005],[1.6772,1.5466,-1.7005],[-2.0467,-1.0592,2.9308],[2.0467,1.0592,-2.9308],[-1.8706,0.5865,4.354],[1.8706,-0.5865,-4.354],[-0.4116,1.9501,2.8965],[0.4116,-1.9501,-2.8965],[0.8021,2.2446,0.7599],[-0.8021,-2.2446,-0.7599],[-2.0264,-2.5227,1.3655],[2.0264,2.5227,-1.3655],[-2.6949,-1.655,3.5753],[2.6949,1.655,-3.5753],[5.8153,3.1755,-3.3961],[2.6506,2.7488,3.3454],[5.0005,3.9356,-2.5913],[3.4654,1.9887,2.5407],[4.6072,3.4721,-1.2996],[3.8587,2.4522,1.2489],[3.7852,4.2289,-0.4526],[4.6808,1.6954,0.402],[5.0676,2.1725,-0.8594],[3.3983,3.7518,0.8087],[5.9101,1.4155,-1.7258],[2.5558,4.5087,1.6752],[6.2797,1.903,-2.9561],[2.1862,4.0213,2.9055],[6.1035,3.5486,-4.3794],[2.3624,2.3757,4.3287],[4.6446,4.9122,-2.9218],[3.8214,1.0121,2.8712],[3.4309,5.2067,-0.7853],[5.0351,0.7175,0.7346],[6.2594,0.4394,-1.3909],[2.2065,5.4849,1.3402],[6.9278,1.3071,-3.6006],[1.5381,4.6172,3.55]],"mol":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"stress":{"1":{"plus":[0.16064,0.16022,0.13819,0.0,0.00765,1e-05],"minus":[-0.30677,-0.31107,-0.27771,-3e-05,-0.02072,-0.0],"steps":[66,58],"disp":[0.018,0.018],"rot":[0.22,0.23]},"2":{"plus":[0.15372,0.19336,0.14559,-1e-05,0.01167,-2e-05],"minus":[-0.32365,-0.38434,-0.30579,-1e-05,-0.0302,-2e-05],"steps":[85,84],"disp":[0.011,0.012],"rot":[0.19,0.19]},"3":{"plus":[0.13466,0.15159,0.18699,-0.0,-0.00497,-1e-05],"minus":[-0.27287,-0.29832,-0.3332,-1e-05,-0.00277,0.0],"steps":[90,87],"disp":[0.023,0.022],"rot":[0.3,0.29]},"4":{"plus":[-0.00175,-0.00123,-0.00182,0.01869,0.00029,0.00896],"minus":[-0.00176,-0.00126,-0.00176,-0.01866,0.00027,-0.00896],"steps":[57,57],"disp":[0.013,0.013],"rot":[0.15,0.15]},"5":{"plus":[0.01301,0.01728,-0.00433,1e-05,0.01963,1e-05],"minus":[-0.01867,-0.02096,0.00039,-1e-05,-0.01989,1e-05],"steps":[85,85],"disp":[0.014,0.014],"rot":[0.15,0.15]},"6":{"plus":[-0.00208,-0.00184,-0.0017,0.01035,-1e-05,0.02338],"minus":[-0.00212,-0.00182,-0.00165,-0.01031,-0.0,-0.02314],"steps":[66,67],"disp":[0.013,0.013],"rot":[0.19,0.19]}},"C_final":[[46.74,47.43,41.17,-0.0,3.0,0.0],[47.43,57.77,45.06,-0.0,4.0,-0.0],[41.17,45.06,52.02,-0.0,-0.35,-0.0],[-0.0,-0.0,-0.0,3.73,-0.0,1.93],[3.0,4.0,-0.35,-0.0,3.95,-0.0],[0.0,-0.0,-0.0,1.93,-0.0,4.65]],"fmax":0.0005,"delta":0.005},"MLEICA":{"name":"Maleic anhydride","formula":"C4H2O3","cell":[[7.0492,0.0,0.0],[0.0,11.1035,0.0],[0.0,0.0,5.3669]],"els":["C","C","C","C","H","H","O","O","O","C","C","C","C","H","H","O","O","O","C","C","C","C","H","H","O","O","O","C","C","C","C","H","H","O","O","O"],"pos":[[1.2204,2.2546,1.8406],[0.398,1.7802,0.7069],[-0.1237,0.591,1.0384],[0.3312,0.2528,2.4055],[0.2838,2.3557,-0.205],[-0.7691,-0.0661,0.4652],[1.1701,1.2861,2.8567],[1.8599,3.273,1.9816],[0.0922,-0.7037,3.1096],[4.745,3.2972,3.5264],[3.9226,3.7716,4.66],[3.4009,4.9607,4.3285],[3.8558,5.2989,2.9614],[3.8084,3.1961,5.5719],[2.7555,5.6179,4.9017],[4.6947,4.2656,2.5102],[5.3845,2.2788,3.3853],[3.6169,6.2555,2.2573],[5.8288,7.8063,0.8429],[6.6512,7.332,1.9765],[7.173,6.1428,1.645],[6.718,5.8046,0.278],[6.7655,7.9074,2.8885],[7.8183,5.4856,2.2183],[5.8791,6.8379,-0.1732],[5.1893,8.8247,0.7018],[6.957,4.8481,-0.4262],[2.3042,8.849,4.524],[3.1266,9.3233,3.3904],[3.6484,10.5125,3.7219],[3.1934,10.8507,5.089],[3.2409,8.7479,2.4785],[4.2937,11.1697,3.1487],[2.3545,9.8174,5.5402],[1.6647,7.8306,4.6651],[3.4324,11.8073,5.7931]],"mol":[0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3,3],"stress":{"1":{"plus":[0.07048,0.06326,0.03603,-3e-05,-2e-05,6e-05],"minus":[-0.13418,-0.12787,-0.08448,0.00012,-2e-05,5e-05],"steps":[52,51],"disp":[0.01,0.014],"rot":[0.23,0.31]},"2":{"plus":[0.06369,0.11448,0.04514,2e-05,-5e-05,-7e-05],"minus":[-0.12674,-0.18548,-0.09607,7e-05,-1e-05,-8e-05],"steps":[53,43],"disp":[0.01,0.009],"rot":[0.25,0.21]},"3":{"plus":[0.03725,0.04302,0.08977,0.0,3e-05,3e-05],"minus":[-0.08512,-0.09694,-0.13286,0.00011,-2e-05,4e-05],"steps":[35,50],"disp":[0.008,0.01],"rot":[0.17,0.22]},"4":{"plus":[-0.00157,-0.00183,0.00103,0.01023,-1e-05,3e-05],"minus":[-0.00151,-0.00166,0.00112,-0.01027,-1e-05,-1e-05],"steps":[27,27],"disp":[0.007,0.007],"rot":[0.14,0.14]},"5":{"plus":[-0.00141,-0.00211,0.00103,1e-05,0.01971,1e-05],"minus":[-0.00144,-0.00212,0.00105,-1e-05,-0.01972,-2e-05],"steps":[51,51],"disp":[0.007,0.007],"rot":[0.18,0.18]},"6":{"plus":[-0.00101,-0.00218,0.00135,-0.0,-0.0,0.00987],"minus":[-0.00104,-0.0024,0.00132,0.0,1e-05,-0.00988],"steps":[54,54],"disp":[0.013,0.013],"rot":[0.3,0.3]}},"C_final":[[20.47,19.08,12.14,0.0,0.0,0.0],[19.08,30.0,14.06,0.0,0.0,0.0],[12.14,14.06,22.26,0.0,0.0,0.0],[0.0,0.0,0.0,2.05,0.0,0.0],[0.0,0.0,0.0,0.0,3.94,0.0],[0.0,0.0,0.0,0.0,0.0,1.97]],"fmax":0.0005,"delta":0.005}}</script>
+<script src="https://cdn.jsdelivr.net/npm/3dmol@2.4.2/build/3Dmol-min.js"></script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const ST = { code: "ANTCEN", j: 1, sign: 1, start: "rigid", exag: 0.15 };
+const VO = ["xx", "yy", "zz", "yz", "xz", "xy"], AX = ["x", "y", "z"];
+const PAIR = [[0, 0], [1, 1], [2, 2], [1, 2], [0, 2], [0, 1]];
+const MASS = { C: 12.011, H: 1.008, O: 15.999 };
+const f = (x, n = 3) => (x < 0 ? "−" : "") + Math.abs(x).toFixed(n);
+
+function seg(id, items, current, onPick) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  for (const [value, label] of items) {
+    const b = document.createElement("button");
+    b.type = "button"; b.innerHTML = label; b.setAttribute("aria-pressed", String(value === current));
+    b.addEventListener("click", () => { for (const x of el.children) x.setAttribute("aria-pressed", "false"); b.setAttribute("aria-pressed", "true"); onPick(value); });
+    el.appendChild(b);
+  }
+}
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scl = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const P = p => ({ x: p[0], y: p[1], z: p[2] });
+const mulRF = (r, F) => [0, 1, 2].map(k => r[0] * F[0][k] + r[1] * F[1][k] + r[2] * F[2][k]);   // row vector · F
+function invert3(M) {
+  const [[a, b, c], [d, e, g], [h, i, k]] = M, det = a * (e * k - g * i) - b * (d * k - g * h) + c * (d * i - e * h);
+  return [[(e * k - g * i) / det, (c * i - b * k) / det, (b * g - c * e) / det], [(g * h - d * k) / det, (a * k - c * h) / det, (c * d - a * g) / det], [(d * i - e * h) / det, (b * h - a * i) / det, (a * e - b * d) / det]];
+}
+function strainMat(j, d) {
+  const e = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], [a, b] = PAIR[j - 1];
+  if (a === b) e[a][a] = d; else { e[a][b] = d / 2; e[b][a] = d / 2; }
+  return e;
+}
+
+/* reference geometry: molecules wrapped into a box centred on them (as on the elasticity page) */
+const GEO = {};
+for (const [code, c] of Object.entries(D)) {
+  const nm = Math.max(...c.mol) + 1, inv = invert3(c.cell), L = c.cell;
+  const toF = p => [0, 1, 2].map(j => p[0] * inv[0][j] + p[1] * inv[1][j] + p[2] * inv[2][j]);
+  const com = Array.from({ length: nm }, () => [0, 0, 0]), ms = new Array(nm).fill(0);
+  c.pos.forEach((p, i) => { const k = c.mol[i], w = MASS[c.els[i]] || 12; com[k] = add(com[k], scl(p, w)); ms[k] += w; });
+  const comc = com.map((s, k) => scl(s, 1 / ms[k])), cf = comc.map(toF);
+  const o = [0, 1, 2].map(j => cf.reduce((s, x) => s + x[j], 0) / nm - 0.5);
+  const sh = cf.map(x => [0, 1, 2].map(j => -Math.floor(x[j] - o[j])));
+  const lat = s => add(add(scl(L[0], s[0]), scl(L[1], s[1])), scl(L[2], s[2]));
+  const pos = c.pos.map((p, i) => add(p, lat(sh[c.mol[i]])));
+  const coms = comc.map((p, k) => add(p, lat(sh[k])));
+  const origin = lat(o), centre = add(origin, scl(add(add(L[0], L[1]), L[2]), 0.5));
+  GEO[code] = { nm, pos, coms, origin, centre };
+}
+// strained positions; the strain is applied about the box centre so the picture stays in place (a homogeneous
+// strain about another point differs only by a rigid translation)
+function strained(code, F, start) {
+  const c = D[code], g = GEO[code], cen = g.centre;
+  const map = r => add(cen, mulRF(sub(r, cen), F));
+  if (start === "affine") return g.pos.map(map);
+  const shift = g.coms.map(m => sub(map(m), m));               // rigid: each molecule translated with its centre of mass
+  return g.pos.map((p, i) => add(p, shift[c.mol[i]]));
+}
+function boxEdges(origin, L) {
+  const corners = [];
+  for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) corners.push(add(origin, add(add(scl(L[0], i), scl(L[1], j)), scl(L[2], k))));
+  const id = (i, j, k) => i * 4 + j * 2 + k, E = [];
+  for (const j of [0, 1]) for (const k of [0, 1]) E.push([id(0, j, k), id(1, j, k)]);
+  for (const i of [0, 1]) for (const k of [0, 1]) E.push([id(i, 0, k), id(i, 1, k)]);
+  for (const i of [0, 1]) for (const j of [0, 1]) E.push([id(i, j, 0), id(i, j, 1)]);
+  return E.map(([p, q]) => [corners[p], corners[q]]);
+}
+
+let V = null, firstView = true;
+const RESET = [0, 0, 0, 0, 0, 0, 0, 1];
+function render3d(F) {
+  const c = D[ST.code], g = GEO[ST.code];
+  if (!V) { V = $3Dmol.createViewer(document.getElementById("v3d"), { backgroundColor: "white", antialias: true }); V.setBackgroundColor(0xffffff, 0); }
+  const view = firstView ? null : V.getView();
+  V.removeAllModels(); V.removeAllShapes(); V.removeAllLabels();
+  const xyz = pos => [String(pos.length), ""].concat(c.els.map((e, i) => `${e} ${pos[i].join(" ")}`)).join("\n");
+  const refc = css("--ref"), acc = css("--accent"), mc = css(ST.code === "ANTCEN" ? "--ant" : "--mal");
+  const ghost = V.addModel(xyz(g.pos), "xyz");
+  ghost.setStyle({}, { stick: { radius: 0.06, color: refc, opacity: 0.35 } });
+  const m = V.addModel(xyz(strained(ST.code, F, ST.start)), "xyz");
+  const col = a => c.els[a.index] === "O" ? "#d9473a" : c.els[a.index] === "H" ? "#dfe4ea" : mc;
+  m.setStyle({}, { stick: { radius: 0.12, colorfunc: col }, sphere: { scale: 0.18, colorfunc: col } });
+  const Lp = c.cell.map(v => mulRF(v, F)), cen = g.centre;
+  const oPrime = add(cen, mulRF(sub(g.origin, cen), F));
+  for (const [p, q] of boxEdges(g.origin, c.cell)) V.addCylinder({ start: P(p), end: P(q), radius: 0.03, color: refc, fromCap: 1, toCap: 1 });
+  for (const [p, q] of boxEdges(oPrime, Lp)) V.addCylinder({ start: P(p), end: P(q), radius: 0.06, color: acc, fromCap: 1, toCap: 1 });
+  if (view) V.setView(view); else { V.setView(RESET); V.zoomTo(); V.rotate(-70, "x"); V.rotate(25, "y"); V.zoom(0.85); firstView = false; }
+  V.render();
+  document.getElementById("vtag").textContent = `${c.name} · ${ST.sign > 0 ? "+" : "−"}${(100 * ST.exag).toFixed(0)} % ${VO[ST.j - 1]} shown`;
+  document.getElementById("mol-leg").innerHTML = `<span class="sw" style="background:${mc}"></span>strained molecules (${ST.start === "rigid" ? "rigid start" : "affine start"})`;
+}
+
+/* flat projection onto the plane that contains the strain */
+function renderFlat(F) {
+  const c = D[ST.code], g = GEO[ST.code], [a, b] = PAIR[ST.j - 1];
+  let [h, v] = a === b ? (a === 2 ? [0, 2] : [0, 1]) : [a, b];
+  if (h === v) v = (h + 1) % 3;
+  const svg = document.getElementById("flat"), W = 520, H = 330, pad = 34;
+  const refE = boxEdges(g.origin, c.cell), cen = g.centre;
+  const Lp = c.cell.map(x => mulRF(x, F)), oP = add(cen, mulRF(sub(g.origin, cen), F)), strE = boxEdges(oP, Lp);
+  const comsS = g.coms.map(m => add(cen, mulRF(sub(m, cen), F)));
+  const pts = refE.flat().concat(strE.flat());
+  const xs = pts.map(p => p[h]), ys = pts.map(p => p[v]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad - 10) / (y1 - y0));
+  const ox = (W - s * (x1 - x0)) / 2 - s * x0, oy = (H + s * (y1 - y0)) / 2 + s * y0 - 6;
+  const X = p => ox + s * p[h], Y = p => oy - s * p[v];
+  const refc = css("--ref"), acc = css("--accent"), mc = css(ST.code === "ANTCEN" ? "--ant" : "--mal"), ink = css("--muted"), surf = css("--panel");
+  let out = `<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${mc}"/></marker></defs>`;
+  for (const [p, q] of refE) out += `<line x1="${X(p)}" y1="${Y(p)}" x2="${X(q)}" y2="${Y(q)}" stroke="${refc}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  for (const [p, q] of strE) out += `<line x1="${X(p)}" y1="${Y(p)}" x2="${X(q)}" y2="${Y(q)}" stroke="${acc}" stroke-width="2.2"/>`;
+  g.coms.forEach((m, k) => {
+    const n = comsS[k], moved = Math.hypot(X(n) - X(m), Y(n) - Y(m)) > 6;
+    out += `<circle cx="${X(m)}" cy="${Y(m)}" r="5" fill="${surf}" stroke="${refc}" stroke-width="2"/>`;
+    if (moved) out += `<line x1="${X(m)}" y1="${Y(m)}" x2="${X(n)}" y2="${Y(n)}" stroke="${mc}" stroke-width="1.6" marker-end="url(#arr)"/>`;
+    out += `<circle cx="${X(n)}" cy="${Y(n)}" r="5" fill="${mc}" stroke="${surf}" stroke-width="1.5"/>`;
+  });
+  out += `<g font-size="12" fill="${ink}"><text x="${W - 8}" y="${H - 8}" text-anchor="end">${AX[h]} →</text><text x="8" y="16">↑ ${AX[v]}</text></g>`;
+  svg.innerHTML = out;
+  document.getElementById("flat-note").innerHTML = `Looking down the ${AX[3 - h - v]} axis. Dashed: reference cell; solid: strained cell; open circles: molecular centres before, filled: after. ${a === b ? `A normal strain stretches${ST.sign < 0 ? " (here: compresses)" : ""} the cell along ${AX[a]} only.` : `A shear strain tilts the cell in the ${AX[a]}${AX[b]} plane: ε<sub>${AX[a]}${AX[b]}</sub> = ε<sub>${AX[b]}${AX[a]}</sub> = δ/2, so the angle between ${AX[a]} and ${AX[b]} changes by γ = δ.`}`;
+}
+
+function matHTML(M, hotFn) { return M.flat().map((x, k) => `<span class="${hotFn(Math.floor(k / 3), k % 3) ? "hot" : ""}">${Math.abs(x) < 1e-12 ? "0" : f(x, 3)}</span>`).join(""); }
+
+function renderRecipe() {
+  const c = D[ST.code], j = ST.j, [a, b] = PAIR[j - 1], d = c.delta, sg = ST.sign;
+  const epsShow = strainMat(j, sg * ST.exag), Fshow = epsShow.map((r, i) => r.map((x, k) => x + (i === k ? 1 : 0)));
+  const hot = (i, k) => (i === a && k === b) || (i === b && k === a);
+  document.getElementById("eps").innerHTML = matHTML(epsShow, hot);
+  document.getElementById("F").innerHTML = matHTML(Fshow, hot);
+  document.getElementById("col-name").textContent = `${j} (${VO[j - 1]})`;
+  document.getElementById("eps-note").innerHTML = (a === b
+    ? `Strain component ${j} is the normal strain along ${AX[a]}: ε<sub>${AX[a]}${AX[a]}</sub> = ${sg > 0 ? "+" : "−"}δ, every other component zero.`
+    : `Strain component ${j} is the shear ${AX[a]}${AX[b]}: ε<sub>${AX[a]}${AX[b]}</sub> = ε<sub>${AX[b]}${AX[a]}</sub> = ${sg > 0 ? "+" : "−"}δ/2 (engineering shear γ = ${sg > 0 ? "+" : "−"}δ).`) +
+    ` Matrices shown at the exaggerated δ = ${(100 * ST.exag).toFixed(0)} %; the calculation uses δ = ${(100 * d).toFixed(1)} %.`;
+  document.getElementById("start-note").innerHTML = ST.start === "rigid"
+    ? "Rigid-molecule start (used for the recommended tensor): each molecule's centre of mass moves with the cell, but the molecule itself is only translated, so no bond is stretched before the relaxation begins."
+    : "Affine start (used as a cross-check): every atom moves with the cell, so the molecules are stretched along with it. The relaxation then has to undo the bond strain, which costs more steps but lands on the same answer (within 0.6 GPa).";
+  document.getElementById("start-eq").textContent = ST.start === "rigid" ? "r′ = r + (r_com · F − r_com)   for every atom r of a molecule" : "r′ = r · F   for every atom";
+  document.getElementById("fmax").textContent = c.fmax;
+  const s = c.stress[j];
+  document.getElementById("relax").innerHTML = `<thead><tr><th>Cell</th><th>BFGS steps</th><th>Largest atom shift (Å)</th><th>Largest molecular rotation</th></tr></thead><tbody>` +
+    [["+δ", 0], ["−δ", 1]].map(([n, k]) => `<tr${(k === 0) === (sg > 0) ? ' style="font-weight:600"' : ""}><td>${n} = ${k ? "−" : "+"}${(100 * d).toFixed(1)} %</td><td>${s.steps[k]}</td><td>${s.disp[k].toFixed(3)}</td><td>${s.rot[k].toFixed(2)}°</td></tr>`).join("") + `</tbody>`;
+  document.getElementById("cd-eq").innerHTML = `C<sub>i${j}</sub> = ( σ<sub>i</sub>(+δ) − σ<sub>i</sub>(−δ) ) / (2δ),   2δ = ${(2 * d).toFixed(3)}`;
+  document.getElementById("col").innerHTML = `<thead><tr><th>i</th><th>σ<sub>i</sub>(+δ) GPa</th><th>σ<sub>i</sub>(−δ) GPa</th><th>C<sub>i${j}</sub> GPa</th></tr></thead><tbody>` +
+    VO.map((v, i) => { const cij = (s.plus[i] - s.minus[i]) / (2 * d); return `<tr class="${i === j - 1 ? "diag" : ""}"><td>${i + 1} ${v}</td><td class="mono">${f(s.plus[i], 4)}</td><td class="mono">${f(s.minus[i], 4)}</td><td class="mono">${f(cij, 2)}</td></tr>`; }).join("") + `</tbody>`;
+  let h = "<div></div>" + VO.map((v, k) => `<div class="lab">${k + 1}</div>`).join("");
+  for (let i = 0; i < 6; i++) { h += `<div class="lab">${i + 1}</div>`; for (let k = 0; k < 6; k++) h += `<div class="c${k === j - 1 ? " on" : ""}">${Math.abs(c.C_final[i][k]) < 0.05 ? "0" : f(c.C_final[i][k], 1)}</div>`; }
+  document.getElementById("cgrid").innerHTML = h;
+}
+
+function render() {
+  const eps = strainMat(ST.j, ST.sign * ST.exag), F = eps.map((r, i) => r.map((x, k) => x + (i === k ? 1 : 0)));
+  document.getElementById("exag-label").textContent = `δ shown: ${(100 * ST.exag).toFixed(0)} % (real: 0.5 %)`;
+  render3d(F); renderFlat(F); renderRecipe();
+}
+seg("pick-crystal", [["ANTCEN", "Anthracene"], ["MLEICA", "Maleic anhydride"]], ST.code, v => { ST.code = v; firstView = true; render(); });
+seg("pick-j", VO.map((v, k) => [k + 1, `<span class="mono">${k + 1}</span> ${v}`]), ST.j, v => { ST.j = v; render(); });
+seg("pick-sign", [[1, "+δ stretch"], [-1, "−δ compress"]], ST.sign, v => { ST.sign = v; render(); });
+seg("pick-start", [["rigid", "Rigid molecules"], ["affine", "Affine"]], ST.start, v => { ST.start = v; render(); });
+document.getElementById("exag").addEventListener("input", e => { ST.exag = e.target.value / 100; render(); });
+render();
+const rerender = () => { firstView = true; render(); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerender);
+new MutationObserver(rerender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+</script>

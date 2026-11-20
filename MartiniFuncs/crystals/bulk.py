@@ -58,13 +58,23 @@ def relax_positions(atoms, calculator, *, fmax=0.01, steps=500, optimizer="BFGS"
 
 
 def relax_bulk(crystal: MolecularCrystal, calculator, *, fmax=0.01, steps=1000, relax_cell=True, symmetrize=True,
-               symprec=0.01, pressure_GPa=0.0, optimizer="BFGS", trajectory=None, logfile=None):
+               symprec=0.01, pressure_GPa=0.0, optimizer="BFGS", trajectory=None, logfile=None, stress_tol_GPa=0.002):
     """Relaxed copy of the crystal and a result dict.
 
     symmetrize keeps the space group found by spglib at symprec (ASE
     FixSymmetry); without spglib it is skipped with a warning. The result has
     energy (eV, whole cell), energy_per_molecule, converged, steps, the
-    relaxed cell, and volume/density/cell changes against the input.
+    relaxed cell, volume/density/cell changes against the input, and the
+    final stress (stress_GPa, Voigt) and its largest component.
+
+    stress_tol_GPa: the cell counts as relaxed only when every stress component
+    (minus the applied pressure) is below this. FrechetCellFilter compares the
+    virial divided by its (exp_)cell_factor (default: the number of atoms) with fmax,
+    so fmax alone would accept stresses up to fmax * N / V: about 0.16 GPa for
+    anthracene at fmax = 0.01, a few percent of a molecular crystal's moduli and
+    enough to dominate small-strain energies. When the stress is still above
+    stress_tol_GPa after relaxing at fmax, the relaxation continues at the force
+    tolerance that corresponds to it, stress_tol_GPa * V / N (None: fmax only).
     """
     atoms = crystal.atoms.copy()
     atoms.calc = resolve(calculator)
@@ -77,6 +87,19 @@ def relax_bulk(crystal: MolecularCrystal, calculator, *, fmax=0.01, steps=1000, 
             symmetrize = False
     target = FrechetCellFilter(atoms, scalar_pressure=pressure_GPa * units.GPa) if relax_cell else atoms
     converged, n = _run(target, optimizer, fmax, steps, trajectory, logfile)
+    if relax_cell and stress_tol_GPa is not None:
+        # FrechetCellFilter's cell "force" is virial / N_atoms, so fmax alone accepts stresses up to fmax * N / V.
+        # Continue at the force tolerance that corresponds to stress_tol_GPa until the stress is below it.
+        def residual():
+            st = atoms.get_stress(voigt=True) / units.GPa
+            st[:3] += pressure_GPa
+            return float(np.abs(st).max())
+        fmax_cell = stress_tol_GPa * units.GPa * atoms.get_volume() / len(atoms)
+        if converged and residual() > stress_tol_GPa and fmax_cell < fmax:   # only from a converged relaxation
+            target = FrechetCellFilter(atoms, scalar_pressure=pressure_GPa * units.GPa)
+            converged, n2 = _run(target, optimizer, fmax_cell, steps, trajectory, logfile)
+            n += n2
+        converged = bool(converged and residual() <= stress_tol_GPa * 1.05)
     energy = float(atoms.get_potential_energy())
     atoms.set_constraint()
     relaxed = crystal.with_atoms(atoms)
@@ -91,6 +114,10 @@ def relax_bulk(crystal: MolecularCrystal, calculator, *, fmax=0.01, steps=1000, 
         "volume_change_pct": float(100 * (relaxed.atoms.get_volume() / crystal.atoms.get_volume() - 1)),
         "density_g_cm3": relaxed.density,
     }
+    stress = atoms.get_stress(voigt=True) / units.GPa
+    stress[:3] += pressure_GPa
+    result["stress_GPa"] = stress.tolist()
+    result["max_stress_GPa"] = float(np.abs(stress).max())
     if "experimental_cellpar" in crystal.source:
         exp = np.asarray(crystal.source["experimental_cellpar"])
         result["cell_length_vs_experiment_pct"] = (100 * (after[:3] / exp[:3] - 1)).tolist()
@@ -169,7 +196,7 @@ def scale_rigid(crystal: MolecularCrystal, factor):
 
 
 def equation_of_state(crystal: MolecularCrystal, calculator, *, volume_range=0.06, n_points=7, relax=True,
-                      fmax=0.02, steps=300, eos="birchmurnaghan"):
+                      fmax=0.02, steps=300, eos="birchmurnaghan", log=None):
     """E(V) over volumes (1 +- volume_range) V, rigid-molecule scaling; returns V0, E0, B0_GPa and the data."""
     from ase.eos import EquationOfState
     calculator = resolve(calculator)
@@ -184,6 +211,8 @@ def equation_of_state(crystal: MolecularCrystal, calculator, *, volume_range=0.0
             energy = float(atoms.get_potential_energy())
         volumes.append(atoms.get_volume())
         energies.append(energy)
+        if log:
+            log(f"eos {len(volumes)}/{len(factors)}: V = {volumes[-1]:.2f} A^3, E = {energy:.5f} eV")
     fit = EquationOfState(volumes, energies, eos=eos)
     v0, e0, b = fit.fit()
     return {"V0": float(v0), "E0": float(e0), "B0_GPa": float(b / units.GPa), "eos": eos,
@@ -194,44 +223,79 @@ def equation_of_state(crystal: MolecularCrystal, calculator, *, volume_range=0.0
 VOIGT = [(0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1)]
 
 
-def elastic_constants(crystal: MolecularCrystal, calculator, *, delta=0.005, relax=True, fmax=0.005, steps=300):
-    """6x6 elastic tensor (GPa, Voigt order xx yy zz yz xz xy) by central stress differences.
+def elastic_constants(crystal: MolecularCrystal, calculator, *, delta=0.005, deltas=None, relax=True, fmax=0.005,
+                      steps=300, log=None, symmetry_average=True, symprec=0.01):
+    """6x6 elastic tensor (GPa, Voigt order xx yy zz yz xz xy, engineering shear) from stress-strain.
 
-    Use a well-relaxed (zero-stress) structure. Engineering shear strains:
-    Voigt component 4 strains e_yz = e_zy = delta/2. Positions are relaxed at
-    each strain when relax=True (12 relaxations).
+    Use a well-relaxed (zero-stress) structure. Each Voigt strain is applied at +/- delta (engineering
+    shear: e_yz = e_zy = delta/2) and the stress is computed with positions relaxed (relax=True).
+    deltas: several step sizes, e.g. (0.0025, 0.005, 0.01): C is then the least-squares slope of
+    stress against strain over all of them (12 relaxations per step size), and C_by_delta gives the
+    central-difference matrix of each, to check linearity.
+
+    Returns C_GPa (symmetrized), C_raw_GPa (before symmetrizing) and asymmetry (max |C - C^T| over
+    max |C|), the stress-strain points, and mechanics.moduli(C) (Voigt/Reuss/Hill moduli, Poisson
+    ratio, anisotropy, eigenvalues), symmetry_average_change_GPa (largest change from averaging C
+    over the crystal's point group, as the Materials Project does; symmetry_average=False skips it),
+    and unconverged_relaxations (strained cells whose relaxation hit
+    `steps`; their stresses are not trustworthy). log: callable(str) called after every strained cell.
     """
+    import time
+    from .mechanics import moduli
     calculator = resolve(calculator)
-    C = np.zeros((6, 6))
-    for j, (a, b) in enumerate(VOIGT):
-        stresses = []
-        for sign in (1, -1):
-            eps = np.zeros((3, 3))
-            if a == b:
-                eps[a, a] = sign * delta
-            else:
-                eps[a, b] = eps[b, a] = sign * delta / 2
-            atoms = crystal.atoms.copy()
-            atoms.set_cell(atoms.cell.array @ (np.eye(3) + eps), scale_atoms=True)
-            if relax:
-                relax_positions(atoms, calculator, fmax=fmax, steps=steps)
-            else:
-                atoms.calc = calculator
-            stresses.append(atoms.get_stress(voigt=True))
-        C[:, j] = (stresses[0] - stresses[1]) / (2 * delta) / units.GPa
-    C = (C + C.T) / 2
-    S = np.linalg.inv(C)
-    kv = (C[0, 0] + C[1, 1] + C[2, 2] + 2 * (C[0, 1] + C[1, 2] + C[0, 2])) / 9
-    gv = (C[0, 0] + C[1, 1] + C[2, 2] - C[0, 1] - C[1, 2] - C[0, 2] + 3 * (C[3, 3] + C[4, 4] + C[5, 5])) / 15
-    kr = 1 / (S[0, 0] + S[1, 1] + S[2, 2] + 2 * (S[0, 1] + S[1, 2] + S[0, 2]))
-    gr = 15 / (4 * (S[0, 0] + S[1, 1] + S[2, 2]) - 4 * (S[0, 1] + S[1, 2] + S[0, 2])
-               + 3 * (S[3, 3] + S[4, 4] + S[5, 5]))
-    eig = np.linalg.eigvalsh(C)
-    kh, gh = (kv + kr) / 2, (gv + gr) / 2
-    return {
-        "C_GPa": C.tolist(), "eigenvalues_GPa": eig.tolist(), "mechanically_stable": bool(eig.min() > 0),
-        "bulk_modulus_voigt": float(kv), "bulk_modulus_reuss": float(kr), "bulk_modulus_hill": float(kh),
-        "shear_modulus_voigt": float(gv), "shear_modulus_reuss": float(gr), "shear_modulus_hill": float(gh),
-        "youngs_modulus_hill": float(9 * kh * gh / (3 * kh + gh)),
-        "poisson_ratio_hill": float((3 * kh - 2 * gh) / (2 * (3 * kh + gh))), "delta": delta,
-    }
+    deltas = tuple(deltas) if deltas else (delta,)
+    points = {j: [] for j in range(6)}           # component -> [(strain, stress(6))]
+    total, done_n, t0 = 12 * len(deltas), 0, time.time()
+    unconverged = []                             # strained relaxations that hit the step limit
+    for d in deltas:
+        for j, (a, b) in enumerate(VOIGT):
+            for sign in (1, -1):
+                eps = np.zeros((3, 3))
+                if a == b:
+                    eps[a, a] = sign * d
+                else:
+                    eps[a, b] = eps[b, a] = sign * d / 2
+                atoms = crystal.atoms.copy()
+                atoms.set_cell(atoms.cell.array @ (np.eye(3) + eps), scale_atoms=True)
+                if relax:
+                    _, conv, nsteps = relax_positions(atoms, calculator, fmax=fmax, steps=steps)
+                    if not conv:
+                        unconverged.append({"component": j + 1, "strain": sign * d, "steps": nsteps})
+                else:
+                    atoms.calc = calculator
+                points[j].append((sign * d, atoms.get_stress(voigt=True) / units.GPa))
+                done_n += 1
+                if log:
+                    flag = " NOT CONVERGED" if relax and not conv else ""
+                    log(f"elastic {done_n}/{total}: Voigt {j + 1} strain {sign * d:+g}, stress (GPa) "
+                        f"{np.round(points[j][-1][1], 3).tolist()}, {time.time() - t0:.0f} s{flag}")
+    C_by_delta = {}
+    for d in deltas:
+        Cd = np.zeros((6, 6))
+        for j in range(6):
+            plus = next(s for e, s in points[j] if np.isclose(e, d))
+            minus = next(s for e, s in points[j] if np.isclose(e, -d))
+            Cd[:, j] = (plus - minus) / (2 * d)
+        C_by_delta[f"{d:g}"] = Cd.tolist()
+    C_raw = np.zeros((6, 6))
+    for j in range(6):
+        e = np.array([p[0] for p in points[j]])
+        sig = np.array([p[1] for p in points[j]])
+        C_raw[:, j] = np.polyfit(e, sig, 1)[0]
+    C = (C_raw + C_raw.T) / 2
+    sym_change = None
+    if symmetry_average:
+        try:
+            from .mechanics import symmetrize_stiffness
+            Cs = symmetrize_stiffness(C, crystal.atoms, symprec)
+            sym_change = float(np.abs(Cs - C).max())
+            C = Cs
+        except ImportError:
+            import warnings
+            warnings.warn("spglib not available: C only averaged with its transpose")
+    out = moduli(C)
+    out.update({"C_raw_GPa": C_raw.tolist(), "symmetry_average_change_GPa": sym_change, "asymmetry": float(np.abs(C_raw - C_raw.T).max() / np.abs(C_raw).max()),
+                "C_by_delta": C_by_delta, "deltas": list(deltas), "delta": deltas[0],
+                "unconverged_relaxations": unconverged,
+                "stress_strain": {str(j): [[e, s.tolist()] for e, s in points[j]] for j in range(6)}})
+    return out

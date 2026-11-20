@@ -325,8 +325,10 @@ def surface_sites(slab: Slab, side="top", depth=3.0, tol=0.3):
 
 def site_removal_energies(slab: Slab, calculator, gas_energy, *, side="top", depth=3.0, relax=True,
                           n_fixed_layers=1, fmax=0.02, steps=600, optimizer="BFGS", lattice_energy=None,
-                          min_image_distance=12.0, sites=None):
+                          min_image_distance=12.0, sites=None, log=None):
     """Removal energies (as in molecule_removal_energy) of every distinct exposed molecule (surface_sites).
+
+    log: callable(str) called after the intact slab and after each site (progress).
 
     The intact slab is evaluated, and relaxed, once; each site then costs two
     single points and one vacancy relaxation. gas_energy: eV or {formula: eV}.
@@ -349,6 +351,8 @@ def site_removal_energies(slab: Slab, calculator, gas_energy, *, side="top", dep
         e_slab_rel, conv_slab, n_slab = relax_positions(relaxed, calculator, fmax=fmax, steps=steps,
                                                         optimizer=optimizer,
                                                         fixed=_fixed_layer_atoms(relaxed, slab.layers, n_fixed_layers))
+    if log:
+        log(f"removal: intact slab relaxed in {n_slab} steps; {len(sites)} sites to remove")
 
     def isolated(a, gone):
         part = a[gone].copy()
@@ -394,6 +398,9 @@ def site_removal_energies(slab: Slab, calculator, gas_energy, *, side="top", dep
                     row[f"{key}_over_lattice"] = row[f"{key}_eV"] / abs(lattice_energy)
         rows.append(row)
         vacancies[s["site"]] = vacancy
+        if log:
+            log(f"removal site {s['site']} ({len(rows)}/{len(sites)}): vertical {row['vertical_kJ_mol']:.1f}"
+                + (f", adiabatic {row['adiabatic_kJ_mol']:.1f}" if "adiabatic_kJ_mol" in row else "") + " kJ/mol")
     relaxed = relaxed.copy()
     relaxed.calc = None
     return {"sites": rows, "slab_atoms": relaxed, "vacancies": vacancies,
