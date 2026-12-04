@@ -87,7 +87,7 @@ def main(argv=None):
 
     def relaxed(atoms):
         a = atoms.copy()
-        e, conv, n = relax_positions(a, calc, fmax=args.fmax, steps=args.steps)
+        e, conv, n = relax_positions(a, calc, fmax=args.fmax, steps=args.steps, logfile="-")   # every optimizer step printed
         a.calc = calc
         return a, e, bool(conv), n
 

@@ -700,5 +700,99 @@ class PropertyTests(unittest.TestCase):
             self.assertIn("error", partial["wulff"])
 
 
+class AmorphousTests(unittest.TestCase):
+    @staticmethod
+    def templates():
+        from ase.build import molecule
+        return [molecule("C6H6"), molecule("CH4")]
+
+    def test_packing_keeps_molecules_apart_and_whole(self):
+        from MartiniFuncs.crystals import amorphous as am
+        t = self.templates()
+        blob = am.pack_blob(t, [6, 4], seed=3, density_g_cm3=0.3, min_distance=2.0, names=["benzene", "methane"])
+        box = am.pack_box(t, [6, 4], seed=3, density_g_cm3=0.3, min_distance=2.0, names=["benzene", "methane"])
+        for a in (blob, box):
+            mol = a.arrays["mol_id"]
+            self.assertEqual(len(np.unique(mol)), 10)
+            self.assertEqual(len(a), 6 * 12 + 4 * 5)
+            self.assertEqual(sorted(set(a.arrays["species"])), ["benzene", "methane"])
+            d = a.get_all_distances(mic=bool(a.pbc.any()))
+            inter = mol[:, None] != mol[None, :]
+            self.assertGreaterEqual(d[inter].min(), 2.0 - 1e-9)
+            for m in np.unique(mol):                    # bonded geometry unchanged (whole molecules)
+                idx = mol == m
+                self.assertLess(a[idx].get_all_distances().max(), 5.5)   # benzene para H-H is 5.0 A
+        com = blob.get_center_of_mass()
+        self.assertLess(np.linalg.norm(blob.positions - com, axis=1).max(), blob.info["sphere_radius"] + 5)
+
+    def test_exposure_isolated_and_buried(self):
+        from ase.build import molecule
+        from MartiniFuncs.crystals import amorphous as am
+        iso = am.isolated_sasa(molecule("CH4"))
+        self.assertGreater(iso, 50)
+        a = am.pack_box([molecule("CH4")], [27], seed=1, density_g_cm3=0.3, min_distance=2.2, names=["methane"])
+        exp = am.molecule_exposure(a, isolated={"methane": iso})
+        fr = np.array([r["fraction"] for r in exp.values()])
+        self.assertTrue(np.all((fr >= 0) & (fr <= 1 + 1e-9)))
+        self.assertLess(fr.mean(), 0.9)                    # neighbours cover part of each molecule
+        b = am.pack_blob([molecule("CH4")], [1], seed=0, names=["methane"])
+        self.assertAlmostEqual(am.molecule_exposure(b, isolated={"methane": iso})[0]["fraction"], 1.0, delta=0.01)   # point sampling: rotation changes the area by ~0.1 %
+
+    def test_melt_quench_runs_for_blob_and_box(self):
+        from ase.calculators.emt import EMT
+        from MartiniFuncs.crystals import amorphous as am
+        t = self.templates()
+        blob = am.pack_blob(t, [2, 2], seed=0, density_g_cm3=0.3, names=["benzene", "methane"])
+        out, info = am.melt_quench(blob, EMT(), t_high=300, heat_ps=0.005, hold_ps=0.005, cool_ps=0.005,
+                                   fmax=0.5, steps=20, every_ps=0.005)
+        self.assertFalse(info["periodic"])
+        self.assertEqual(len(out), len(blob))
+        np.testing.assert_allclose(out.get_masses(), blob.get_masses())     # deuterated MD masses restored
+        self.assertTrue(len(info["md"]) >= 3)
+        box = am.pack_box(t, [2, 2], seed=0, density_g_cm3=0.3, names=["benzene", "methane"])
+        out2, info2 = am.melt_quench(box, EMT(), t_high=300, heat_ps=0.005, hold_ps=0.005, cool_ps=0.005,
+                                     fmax=0.5, steps=20, every_ps=0.005)
+        self.assertTrue(info2["periodic"])
+        self.assertIn("density_g_cm3", info2)
+        slab = am.amorphous_slab(out2, vacuum=10.0)
+        self.assertAlmostEqual(slab.cell.lengths()[2], out2.cell.lengths()[2] + 10.0, places=6)
+        z = slab.positions[:, 2]
+        self.assertTrue(z.min() > 0 and z.max() < slab.cell.lengths()[2])
+
+    def test_pull_off_energy_bookkeeping(self):
+        from ase.calculators.emt import EMT
+        from MartiniFuncs.crystals import amorphous as am
+        t = self.templates()
+        a = am.pack_blob(t, [2, 2], seed=2, density_g_cm3=0.4, names=["benzene", "methane"])
+        calc = EMT()
+        gas = {}
+        for m in t:
+            mm = m.copy()
+            mm.calc = calc
+            gas[mm.get_chemical_formula(mode="hill")] = float(mm.get_potential_energy())
+        rows = am.pull_off_energies(a, calc, gas, [0], free_radius=0.0, fmax=0.5, steps=5)
+        r = rows[0]
+        mol = a.arrays["mol_id"]
+        e = lambda x: (lambda y: (setattr(y, "calc", calc), float(y.get_potential_energy()))[1])(x.copy())
+        frozen = a[mol == 0].copy()
+        frozen.arrays.pop("mol_id")
+        frozen.arrays.pop("species")
+        e0, rest, mf = e(a), e(a[mol != 0]), e(frozen)
+        self.assertAlmostEqual(r["vertical_eV"], rest + mf - e0, places=8)
+        self.assertEqual(r["n_free_molecules"], 0)                # free_radius 0: nothing relaxes
+        self.assertAlmostEqual(r["adiabatic_eV"], rest + gas[r["formula"]] - e0, places=8)
+        self.assertAlmostEqual(r["max_displacement_A"], 0.0, places=10)
+        # reinsertion: with nothing else free, the molecule goes back into an unchanged hole, so the reinserted
+        # intact energy is the original's (or lower, after the molecule's own relaxation), and the reference
+        # adiabatic energy is taken against the lower of the two
+        self.assertIn("reinserted_energy_eV", r)
+        self.assertLessEqual(r["basin_shift_eV"], 1e-6)
+        self.assertGreater(r["reinsert_min_distance_start_A"], 1.6)
+        if r["reinsert_ok"]:
+            self.assertAlmostEqual(r["adiabatic_reinserted_eV"], rest + gas[r["formula"]] - min(e0, r["reinserted_energy_eV"]), places=8)
+        r2 = am.pull_off_energies(a, calc, gas, [0], free_radius=0.0, fmax=0.5, steps=5, reinsert=False)[0]
+        self.assertNotIn("reinserted_energy_eV", r2)
+
+
 if __name__ == "__main__":
     unittest.main()
