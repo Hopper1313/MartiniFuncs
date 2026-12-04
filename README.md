@@ -103,6 +103,13 @@ UMA validation additionally requires an appropriate fairchem environment
 (tested API: fairchem-core 2.22.0, Python 3.11). Optional dependencies are
 available through `pip install -e ".[uma]"`; no model weights are included.
 
+Force-modified reactant / TS optimization uses cmcc-reactions from our fork
+(github.com/Hopper1313/cmcc-reactions), included as the git submodule
+`external/cmcc-reactions`. Clone with `git clone --recurse-submodules` (or run
+`git submodule update --init` in an existing clone), then
+`pip install -e external/cmcc-reactions` (it needs pysisyphus, McUtils and Psience).
+Changes to cmcc-reactions are committed inside the submodule and pushed to the fork.
+
 From the repository root:
 
 ```sh

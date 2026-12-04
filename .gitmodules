@@ -1,0 +1,3 @@
+[submodule "external/cmcc-reactions"]
+	path = external/cmcc-reactions
+	url = https://github.com/Hopper1313/cmcc-reactions.git

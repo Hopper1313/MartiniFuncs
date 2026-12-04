@@ -22,6 +22,9 @@ dependencies = [
 uma = ["fairchem-core>=2.22,<3"]
 crystals = ["pymatgen>=2024.1", "spglib>=2.0"]
 notebooks = ["ipython", "ipykernel", "jupyterlab", "matplotlib"]
+# Force-modified reactant / TS optimization. The source is our fork, also checked out as the
+# submodule external/cmcc-reactions:  pip install -e external/cmcc-reactions
+cmcc = ["cmcc-reactions @ git+https://github.com/Hopper1313/cmcc-reactions.git", "pysisyphus"]
 
 [project.scripts]
 martini-postprocess = "MartiniFuncs.workflows.cli:main"
