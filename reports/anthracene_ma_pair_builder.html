@@ -1,0 +1,1247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anthracene + MA Pair Builder</title>
+<link rel="stylesheet" href="assets/x3dom/x3dom.css">
+<script src="assets/x3dom/x3dom.js"></script>
+<script>
+  // x3dom from the server's assets (the MLIP container ships it), else from x3dom.org (needs internet).
+  if (!window.x3dom) document.write('<link rel="stylesheet" href="https://www.x3dom.org/download/x3dom.css">' +
+    '<script src="https://www.x3dom.org/download/1.8.3/x3dom-full.js"><\/script>');
+</script>
+<style>
+  :root { --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #5d6677; --line: #dde1e8;
+          --accent: #c4561b; --accent-soft: #fbeee6; --good: #1f7a3f; --bad: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 14px 24px 4px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; color: var(--muted); max-width: 1100px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; padding: 10px 24px 24px;
+         align-items: start; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } .view { position: static; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .view { padding: 0; overflow: hidden; position: sticky; top: 10px; display: flex; flex-direction: column; }
+  #builder-x3d { display: block; width: 100%; height: calc(100vh - 150px); min-height: 420px; border: none; }
+  #builder-x3d canvas { width: 100% !important; height: 100% !important; }
+  .view-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  .control { display: grid; grid-template-columns: 96px 1fr 70px; align-items: center; gap: 8px; margin: 6px 0; }
+  .control label { font-weight: 600; }
+  .control input[type=number] { width: 70px; padding: 2px 4px; }
+  .control input[type=range] { width: 100%; }
+  .field { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+  .field label { font-weight: 600; }
+  .field input, .field select { width: 100%; padding: 2px 4px; font: inherit; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hint { color: var(--muted); font-size: 12px; margin: 2px 0 10px; }
+  button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
+           background: #fff; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td, th { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+  td:first-child, th:first-child { text-align: left; }
+  .refs th { font-weight: 600; color: var(--muted); font-size: 12px; }
+  pre { background: var(--accent-soft); padding: 8px; border-radius: 6px; white-space: pre-wrap;
+        font-size: 12px; margin: 8px 0; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+  .checks label { margin-right: 14px; }
+  .legend span { display: inline-block; margin-right: 12px; font-size: 12px; color: var(--muted); }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .mode { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+  .status { font-size: 13px; margin: 8px 0 4px; min-height: 1.4em; }
+  .status.good { color: var(--good); } .status.bad { color: var(--bad); }
+  .offline { background: #f1f3f6; border-radius: 6px; padding: 8px; color: var(--muted); font-size: 13px; }
+  svg.plot { width: 100%; height: 110px; display: block; margin-top: 6px; }
+  .frames { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin-top: 8px; }
+  .results td, .results th { vertical-align: top; padding: 4px 4px; }
+  .results th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .results small, #metrics small { color: var(--muted); font-size: 11px; }
+  .results tr.shown td { background: var(--accent-soft); }
+  .results .name { font-weight: 600; outline: none; border-bottom: 1px dashed transparent; }
+  .results .name[contenteditable=true]:hover, .results .name:focus { border-bottom-color: var(--muted); }
+  .results td.acts { white-space: nowrap; width: 1%; }
+  .results td.acts button { display: block; width: 100%; margin: 0 0 3px; }
+  .results td:nth-child(2), .results th:nth-child(2) { text-align: left; }
+  .results td:nth-child(2) small { display: block; line-height: 1.3; }
+  button.mini { padding: 1px 6px; font-size: 12px; margin: 0 0 2px 2px; }
+  #metrics th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .vib-info { font-size: 13px; margin: 6px 0; }
+  .vib-info .warn { color: var(--bad); }
+  #vib-box[hidden] { display: none; }
+  .checks select, .checks input { font: inherit; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Anthracene + MA Pair Builder</h1>
+  <p>Anthracene stays fixed in its frame: origin at the central-ring centroid, <b>x</b> the long axis,
+     <b>y</b> from C9 to C10, <b>z</b> the ring normal. Maleic anhydride (MA) is placed rigidly: its C=C midpoint at
+     (offset x, offset y, height); with all angles 0 its C=C is parallel to C9&ndash;C10 and the two rings are stacked.
+     Molecules are rendered with Psience/McUtils (X3D). Drag to rotate, scroll to zoom; click atoms to select them.</p>
+</header>
+<main>
+  <section class="panel view">
+    <x3d id="builder-x3d" showStat="false" showLog="false">
+      <scene>
+        <viewpoint id="vp-oblique" description="Oblique" position="0 -15.6 9" orientation="1 0 0 1.047" centerOfRotation="0 0 1.5"></viewpoint>
+        <viewpoint id="vp-top" description="Top" position="0 0 18" orientation="0 0 1 0" centerOfRotation="0 0 1.5"></viewpoint>
+        <viewpoint id="vp-long" description="Along the long axis" position="18 0 1.5" orientation="0.577 0.577 0.577 2.094" centerOfRotation="0 0 1.5"></viewpoint>
+        <viewpoint id="vp-short" description="Along C9-C10" position="0 -18 1.5" orientation="1 0 0 1.5708" centerOfRotation="0 0 1.5"></viewpoint>
+        <background skyColor="1 1 1"></background>
+        <group id="anthracene-scene"><Transform id="x3d-obj-735089-transform" DEF="x3d-obj-735089-transform" translation="-3.527 0.104 -0" rotation="0 -0 0 3.142" scale="0.100 0.208 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-735089-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-735089" DEF="x3d-obj-735089"></Cylinder></Shape></Transform><Transform id="x3d-obj-2967e3-transform" DEF="x3d-obj-2967e3-transform" translation="-3.527 -0.104 0" rotation="0 -0 0 3.142" scale="0.100 0.208 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-2967e3-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-2967e3" DEF="x3d-obj-2967e3"></Cylinder></Shape></Transform><Transform id="x3d-obj-860eb7-transform" DEF="x3d-obj-860eb7-transform" translation="-3.747 0.172 -0" rotation="0 -0 0 3.142" scale="0.100 0.343 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-860eb7-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-860eb7" DEF="x3d-obj-860eb7"></Cylinder></Shape></Transform><Transform id="x3d-obj-1dc23c-transform" DEF="x3d-obj-1dc23c-transform" translation="-3.747 -0.172 0" rotation="0 -0 0 3.142" scale="0.100 0.343 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-1dc23c-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-1dc23c" DEF="x3d-obj-1dc23c"></Cylinder></Shape></Transform><Transform id="x3d-obj-856ab9-transform" DEF="x3d-obj-856ab9-transform" translation="-3.079 -0.914 0" rotation="0 0 -0.163 2.102" scale="0.100 0.189 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-856ab9-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-856ab9" DEF="x3d-obj-856ab9"></Cylinder></Shape></Transform><Transform id="x3d-obj-f80d39-transform" DEF="x3d-obj-f80d39-transform" translation="-2.916 -1.009 0" rotation="0 0 -0.163 2.102" scale="0.100 0.189 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-f80d39-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-f80d39" DEF="x3d-obj-f80d39"></Cylinder></Shape></Transform><Transform id="x3d-obj-5929ad-transform" DEF="x3d-obj-5929ad-transform" translation="-3.242 -1.073 0" rotation="0 0 -0.266 2.102" scale="0.100 0.308 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-5929ad-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-5929ad" DEF="x3d-obj-5929ad"></Cylinder></Shape></Transform><Transform id="x3d-obj-bd4a6d-transform" DEF="x3d-obj-bd4a6d-transform" translation="-2.976 -1.229 0" rotation="0 0 -0.266 2.102" scale="0.100 0.308 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-bd4a6d-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-bd4a6d" DEF="x3d-obj-bd4a6d"></Cylinder></Shape></Transform><Transform id="x3d-obj-e9fd1f-transform" DEF="x3d-obj-e9fd1f-transform" translation="-1.986 -1.011 0" rotation="-0 0 -0.184 1.071" scale="0.100 0.210 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-e9fd1f-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-e9fd1f" DEF="x3d-obj-e9fd1f"></Cylinder></Shape></Transform><Transform id="x3d-obj-5d9525-transform" DEF="x3d-obj-5d9525-transform" translation="-1.802 -0.910 0" rotation="-0 0 -0.184 1.071" scale="0.100 0.210 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-5d9525-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-5d9525" DEF="x3d-obj-5d9525"></Cylinder></Shape></Transform><Transform id="x3d-obj-d62668-transform" DEF="x3d-obj-d62668-transform" translation="-1.940 -1.236 0" rotation="-0 0 -0.303 1.071" scale="0.100 0.345 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-d62668-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-d62668" DEF="x3d-obj-d62668"></Cylinder></Shape></Transform><Transform id="x3d-obj-bd7c6c-transform" DEF="x3d-obj-bd7c6c-transform" translation="-1.637 -1.071 0" rotation="-0 0 -0.303 1.071" scale="0.100 0.345 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-bd7c6c-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-bd7c6c" DEF="x3d-obj-bd7c6c"></Cylinder></Shape></Transform><Transform id="x3d-obj-d6eb48-transform" DEF="x3d-obj-d6eb48-transform" translation="-0.640 -0.909 0" rotation="-0 0 -0.174 2.081" scale="0.100 0.199 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-d6eb48-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-d6eb48" DEF="x3d-obj-d6eb48"></Cylinder></Shape></Transform><Transform id="x3d-obj-a7e3d0-transform" DEF="x3d-obj-a7e3d0-transform" translation="-0.466 -1.006 -0" rotation="-0 0 -0.174 2.081" scale="0.100 0.199 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-a7e3d0-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-a7e3d0" DEF="x3d-obj-a7e3d0"></Cylinder></Shape></Transform><Transform id="x3d-obj-6309d6-transform" DEF="x3d-obj-6309d6-transform" translation="-0.803 -1.070 0" rotation="-0 0 -0.285 2.081" scale="0.100 0.326 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-6309d6-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-6309d6" DEF="x3d-obj-6309d6"></Cylinder></Shape></Transform><Transform id="x3d-obj-317960-transform" DEF="x3d-obj-317960-transform" translation="-0.518 -1.230 0" rotation="-0 0 -0.285 2.081" scale="0.100 0.326 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-317960-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-317960" DEF="x3d-obj-317960"></Cylinder></Shape></Transform><Transform id="x3d-obj-757b7d-transform" DEF="x3d-obj-757b7d-transform" translation="0.466 -1.006 -0" rotation="-0 0 -0.174 1.060" scale="0.100 0.199 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-757b7d-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-757b7d" DEF="x3d-obj-757b7d"></Cylinder></Shape></Transform><Transform id="x3d-obj-fc4f26-transform" DEF="x3d-obj-fc4f26-transform" translation="0.640 -0.909 -0" rotation="-0 0 -0.174 1.060" scale="0.100 0.199 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-fc4f26-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-fc4f26" DEF="x3d-obj-fc4f26"></Cylinder></Shape></Transform><Transform id="x3d-obj-bf2147-transform" DEF="x3d-obj-bf2147-transform" translation="0.518 -1.230 -0" rotation="-0 0 -0.285 1.060" scale="0.100 0.326 0.100"><Shape>
+<Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-bf2147-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-bf2147" DEF="x3d-obj-bf2147"></Cylinder></Shape></Transform><Transform id="x3d-obj-d3767e-transform" DEF="x3d-obj-d3767e-transform" translation="0.803 -1.070 -0" rotation="-0 0 -0.285 1.060" scale="0.100 0.326 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-d3767e-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-d3767e" DEF="x3d-obj-d3767e"></Cylinder></Shape></Transform><Transform id="x3d-obj-a29a4b-transform" DEF="x3d-obj-a29a4b-transform" translation="1.802 -0.910 -0" rotation="-0 0 -0.184 2.071" scale="0.100 0.210 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-a29a4b-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-a29a4b" DEF="x3d-obj-a29a4b"></Cylinder></Shape></Transform><Transform id="x3d-obj-7de34a-transform" DEF="x3d-obj-7de34a-transform" translation="1.986 -1.011 -0" rotation="-0 0 -0.184 2.071" scale="0.100 0.210 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-7de34a-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-7de34a" DEF="x3d-obj-7de34a"></Cylinder></Shape></Transform><Transform id="x3d-obj-dfb331-transform" DEF="x3d-obj-dfb331-transform" translation="1.637 -1.071 -0" rotation="-0 0 -0.303 2.071" scale="0.100 0.345 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-dfb331-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-dfb331" DEF="x3d-obj-dfb331"></Cylinder></Shape></Transform><Transform id="x3d-obj-8be78a-transform" DEF="x3d-obj-8be78a-transform" translation="1.940 -1.236 -0" rotation="-0 0 -0.303 2.071" scale="0.100 0.345 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-8be78a-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-8be78a" DEF="x3d-obj-8be78a"></Cylinder></Shape></Transform><Transform id="x3d-obj-61af4c-transform" DEF="x3d-obj-61af4c-transform" translation="2.916 -1.009 -0" rotation="0 0 -0.163 1.040" scale="0.100 0.189 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-61af4c-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-61af4c" DEF="x3d-obj-61af4c"></Cylinder></Shape></Transform><Transform id="x3d-obj-de7987-transform" DEF="x3d-obj-de7987-transform" translation="3.079 -0.914 -0" rotation="0 0 -0.163 1.040" scale="0.100 0.189 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-de7987-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-de7987" DEF="x3d-obj-de7987"></Cylinder></Shape></Transform><Transform id="x3d-obj-4456c2-transform" DEF="x3d-obj-4456c2-transform" translation="2.976 -1.229 -0" rotation="0 0 -0.266 1.040" scale="0.100 0.308 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-4456c2-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-4456c2" DEF="x3d-obj-4456c2"></Cylinder></Shape></Transform><Transform id="x3d-obj-16dbdc-transform" DEF="x3d-obj-16dbdc-transform" translation="3.242 -1.073 -0" rotation="0 0 -0.266 1.040" scale="0.100 0.308 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-16dbdc-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-16dbdc" DEF="x3d-obj-16dbdc"></Cylinder></Shape></Transform><Transform id="x3d-obj-33a5b6-transform" DEF="x3d-obj-33a5b6-transform" translation="3.527 -0.104 -0" rotation="0 -0 0 0" scale="0.100 0.208 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-33a5b6-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-33a5b6" DEF="x3d-obj-33a5b6"></Cylinder></Shape></Transform><Transform id="x3d-obj-f856df-transform" DEF="x3d-obj-f856df-transform" translation="3.527 0.104 0" rotation="0 -0 0 0" scale="0.100 0.208 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-f856df-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-f856df" DEF="x3d-obj-f856df"></Cylinder></Shape></Transform><Transform id="x3d-obj-1a1713-transform" DEF="x3d-obj-1a1713-transform" translation="3.747 -0.172 -0" rotation="0 -0 0 0" scale="0.100 0.343 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-1a1713-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-1a1713" DEF="x3d-obj-1a1713"></Cylinder></Shape></Transform><Transform id="x3d-obj-9db241-transform" DEF="x3d-obj-9db241-transform" translation="3.747 0.172 0" rotation="0 -0 0 0" scale="0.100 0.343 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-9db241-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-9db241" DEF="x3d-obj-9db241"></Cylinder></Shape></Transform><Transform id="x3d-obj-9b9675-transform" DEF="x3d-obj-9b9675-transform" translation="3.079 0.914 0" rotation="0 -0 0.163 1.040" scale="0.100 0.189 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-9b9675-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-9b9675" DEF="x3d-obj-9b9675"></Cylinder></Shape></Transform><Transform id="x3d-obj-d1e96c-transform" DEF="x3d-obj-d1e96c-transform" translation="2.916 1.009 0" rotation="0 -0 0.163 1.040" scale="0.100 0.189 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-d1e96c-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-d1e96c" DEF="x3d-obj-d1e96c"></Cylinder></Shape></Transform><Transform id="x3d-obj-892148-transform" DEF="x3d-obj-892148-transform" translation="3.242 1.073 0" rotation="0 -0 0.266 1.040" scale="0.100 0.308 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-892148-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-892148" DEF="x3d-obj-892148"></Cylinder></Shape></Transform><Transform id="x3d-obj-11fcdb-transform" DEF="x3d-obj-11fcdb-transform" translation="2.976 1.229 0" rotation="0 -0 0.266 1.040" scale="0.100 0.308 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-11fcdb-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-11fcdb" DEF="x3d-obj-11fcdb"></Cylinder></Shape></Transform><Transform id="x3d-obj-439b96-transform" DEF="x3d-obj-439b96-transform" translation="1.986 1.011 0" rotation="-0 0 0.184 2.071" scale="0.100 0.210 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-439b96-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-439b96" DEF="x3d-obj-439b96"></Cylinder></Shape></Transform><Transform id="x3d-obj-f748f8-transform" DEF="x3d-obj-f748f8-transform" translation="1.802 0.910 0" rotation="-0 0 0.184 2.071" scale="0.100 0.210 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-f748f8-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-f748f8" DEF="x3d-obj-f748f8"></Cylinder></Shape></Transform><Transform id="x3d-obj-40b50d-transform" DEF="x3d-obj-40b50d-transform" translation="1.940 1.236 0" rotation="-0 0 0.303 2.071" scale="0.100 0.345 0.100">
+<Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-40b50d-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-40b50d" DEF="x3d-obj-40b50d"></Cylinder></Shape></Transform><Transform id="x3d-obj-a293e5-transform" DEF="x3d-obj-a293e5-transform" translation="1.637 1.071 0" rotation="-0 0 0.303 2.071" scale="0.100 0.345 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-a293e5-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-a293e5" DEF="x3d-obj-a293e5"></Cylinder></Shape></Transform><Transform id="x3d-obj-702c94-transform" DEF="x3d-obj-702c94-transform" translation="1.324 -0.104 -0" rotation="0 0 -0 0" scale="0.100 0.209 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-702c94-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-702c94" DEF="x3d-obj-702c94"></Cylinder></Shape></Transform><Transform id="x3d-obj-5a8235-transform" DEF="x3d-obj-5a8235-transform" translation="1.324 0.104 0" rotation="0 0 -0 0" scale="0.100 0.209 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-5a8235-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-5a8235" DEF="x3d-obj-5a8235"></Cylinder></Shape></Transform><Transform id="x3d-obj-04eba9-transform" DEF="x3d-obj-04eba9-transform" translation="1.104 -0.172 -0" rotation="0 0 -0 0" scale="0.100 0.344 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-04eba9-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-04eba9" DEF="x3d-obj-04eba9"></Cylinder></Shape></Transform><Transform id="x3d-obj-ea3407-transform" DEF="x3d-obj-ea3407-transform" translation="1.104 0.172 0" rotation="0 0 -0 0" scale="0.100 0.344 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-ea3407-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-ea3407" DEF="x3d-obj-ea3407"></Cylinder></Shape></Transform><Transform id="x3d-obj-b435eb-transform" DEF="x3d-obj-b435eb-transform" translation="0.640 0.909 0" rotation="-0 0 0.174 1.060" scale="0.100 0.199 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-b435eb-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-b435eb" DEF="x3d-obj-b435eb"></Cylinder></Shape></Transform><Transform id="x3d-obj-bd5222-transform" DEF="x3d-obj-bd5222-transform" translation="0.466 1.006 -0" rotation="-0 0 0.174 1.060" scale="0.100 0.199 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-bd5222-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-bd5222" DEF="x3d-obj-bd5222"></Cylinder></Shape></Transform><Transform id="x3d-obj-1d3d40-transform" DEF="x3d-obj-1d3d40-transform" translation="0.803 1.070 0" rotation="-0 0 0.285 1.060" scale="0.100 0.326 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-1d3d40-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-1d3d40" DEF="x3d-obj-1d3d40"></Cylinder></Shape></Transform><Transform id="x3d-obj-f48a81-transform" DEF="x3d-obj-f48a81-transform" translation="0.518 1.230 0" rotation="-0 0 0.285 1.060" scale="0.100 0.326 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-f48a81-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-f48a81" DEF="x3d-obj-f48a81"></Cylinder></Shape></Transform><Transform id="x3d-obj-83a631-transform" DEF="x3d-obj-83a631-transform" translation="-0.466 1.006 -0" rotation="-0 0 0.174 2.081" scale="0.100 0.199 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-83a631-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-83a631" DEF="x3d-obj-83a631"></Cylinder></Shape></Transform><Transform id="x3d-obj-cae138-transform" DEF="x3d-obj-cae138-transform" translation="-0.640 0.909 -0" rotation="-0 0 0.174 2.081" scale="0.100 0.199 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-cae138-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-cae138" DEF="x3d-obj-cae138"></Cylinder></Shape></Transform><Transform id="x3d-obj-855e5a-transform" DEF="x3d-obj-855e5a-transform" translation="-0.518 1.230 -0" rotation="-0 0 0.285 2.081" scale="0.100 0.326 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-855e5a-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-855e5a" DEF="x3d-obj-855e5a"></Cylinder></Shape></Transform><Transform id="x3d-obj-ea8f0f-transform" DEF="x3d-obj-ea8f0f-transform" translation="-0.803 1.070 -0" rotation="-0 0 0.285 2.081" scale="0.100 0.326 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-ea8f0f-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-ea8f0f" DEF="x3d-obj-ea8f0f"></Cylinder></Shape></Transform><Transform id="x3d-obj-983bcc-transform" DEF="x3d-obj-983bcc-transform" translation="-1.324 -0.104 0" rotation="-0 0 -0 0" scale="0.100 0.209 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-983bcc-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-983bcc" DEF="x3d-obj-983bcc"></Cylinder></Shape></Transform><Transform id="x3d-obj-1498d3-transform" DEF="x3d-obj-1498d3-transform" translation="-1.324 0.104 0" rotation="-0 0 -0 0" scale="0.100 0.209 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-1498d3-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-1498d3" DEF="x3d-obj-1498d3"></Cylinder></Shape></Transform><Transform id="x3d-obj-2abbfc-transform" DEF="x3d-obj-2abbfc-transform" translation="-1.104 -0.172 -0" rotation="-0 0 -0 0" scale="0.100 0.344 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-2abbfc-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-2abbfc" DEF="x3d-obj-2abbfc"></Cylinder></Shape></Transform><Transform id="x3d-obj-22ba77-transform" DEF="x3d-obj-22ba77-transform" translation="-1.104 0.172 -0" rotation="-0 0 -0 0" scale="0.100 0.344 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-22ba77-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-22ba77" DEF="x3d-obj-22ba77"></Cylinder></Shape></Transform><Transform id="x3d-obj-9716cc-transform" DEF="x3d-obj-9716cc-transform" translation="-1.802 0.910 -0" rotation="-0 0 0.184 1.071" scale="0.100 0.210 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-9716cc-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-9716cc" DEF="x3d-obj-9716cc"></Cylinder></Shape></Transform><Transform id="x3d-obj-7fd7ea-transform" DEF="x3d-obj-7fd7ea-transform" translation="-1.986 1.011 -0" rotation="-0 0 0.184 1.071" scale="0.100 0.210 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-7fd7ea-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-7fd7ea" DEF="x3d-obj-7fd7ea"></Cylinder></Shape></Transform><Transform id="x3d-obj-6d73cc-transform" DEF="x3d-obj-6d73cc-transform" translation="-1.637 1.071 -0" rotation="-0 0 0.303 1.071" scale="0.100 0.345 0.100"><Shape><Appearance>
+<Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-6d73cc-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-6d73cc" DEF="x3d-obj-6d73cc"></Cylinder></Shape></Transform><Transform id="x3d-obj-217e77-transform" DEF="x3d-obj-217e77-transform" translation="-1.940 1.236 -0" rotation="-0 0 0.303 1.071" scale="0.100 0.345 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-217e77-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-217e77" DEF="x3d-obj-217e77"></Cylinder></Shape></Transform><Transform id="x3d-obj-5a10c7-transform" DEF="x3d-obj-5a10c7-transform" translation="-3.079 0.914 -0" rotation="-0 0 -0.163 1.040" scale="0.100 0.189 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-5a10c7-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-5a10c7" DEF="x3d-obj-5a10c7"></Cylinder></Shape></Transform><Transform id="x3d-obj-5c6630-transform" DEF="x3d-obj-5c6630-transform" translation="-2.916 1.009 -0" rotation="-0 0 -0.163 1.040" scale="0.100 0.189 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-5c6630-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-5c6630" DEF="x3d-obj-5c6630"></Cylinder></Shape></Transform><Transform id="x3d-obj-707fcb-transform" DEF="x3d-obj-707fcb-transform" translation="-3.242 1.073 -0" rotation="-0 0 -0.266 1.040" scale="0.100 0.308 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-707fcb-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-707fcb" DEF="x3d-obj-707fcb"></Cylinder></Shape></Transform><Transform id="x3d-obj-e3831c-transform" DEF="x3d-obj-e3831c-transform" translation="-2.976 1.229 -0" rotation="-0 0 -0.266 1.040" scale="0.100 0.308 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-e3831c-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-e3831c" DEF="x3d-obj-e3831c"></Cylinder></Shape></Transform><Transform id="x3d-obj-40f726-transform" DEF="x3d-obj-40f726-transform" translation="-4.081 0.962 -0" rotation="0 -0 0.166 1.059" scale="0.100 0.191 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-40f726-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-40f726" DEF="x3d-obj-40f726"></Cylinder></Shape></Transform><Transform id="x3d-obj-662eee-transform" DEF="x3d-obj-662eee-transform" translation="-4.249 1.057 -0" rotation="0 -0 0.171 1.059" scale="0.100 0.196 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-662eee-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-662eee" DEF="x3d-obj-662eee"></Cylinder></Shape></Transform><Transform id="x3d-obj-38e3c7-transform" DEF="x3d-obj-38e3c7-transform" translation="-4.081 -0.962 0" rotation="-0 0 0.166 2.083" scale="0.100 0.191 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-38e3c7-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-38e3c7" DEF="x3d-obj-38e3c7"></Cylinder></Shape></Transform><Transform id="x3d-obj-fcaf5b-transform" DEF="x3d-obj-fcaf5b-transform" translation="-4.249 -1.057 0" rotation="-0 0 0.171 2.083" scale="0.100 0.196 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-fcaf5b-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-fcaf5b" DEF="x3d-obj-fcaf5b"></Cylinder></Shape></Transform><Transform id="x3d-obj-3daa37-transform" DEF="x3d-obj-3daa37-transform" translation="-2.468 -1.908 0" rotation="0 0 -0.000 3.140" scale="0.100 0.191 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-3daa37-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-3daa37" DEF="x3d-obj-3daa37"></Cylinder></Shape></Transform><Transform id="x3d-obj-ad7198-transform" DEF="x3d-obj-ad7198-transform" translation="-2.467 -2.102 0" rotation="0 0 -0.000 3.140" scale="0.100 0.196 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-ad7198-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-ad7198" DEF="x3d-obj-ad7198"></Cylinder></Shape></Transform><Transform id="x3d-obj-5c05c1-transform" DEF="x3d-obj-5c05c1-transform" translation="-0 -1.903 -0" rotation="-0 0 0 3.142" scale="0.100 0.192 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-5c05c1-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-5c05c1" DEF="x3d-obj-5c05c1"></Cylinder></Shape></Transform><Transform id="x3d-obj-7c9222-transform" DEF="x3d-obj-7c9222-transform" translation="-0 -2.097 -0" rotation="-0 0 0 3.142" scale="0.100 0.197 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-7c9222-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-7c9222" DEF="x3d-obj-7c9222"></Cylinder></Shape></Transform><Transform id="x3d-obj-785d43-transform" DEF="x3d-obj-785d43-transform" translation="2.468 -1.908 -0" rotation="-0 0 0.000 3.140" scale="0.100 0.191 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-785d43-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-785d43" DEF="x3d-obj-785d43"></Cylinder></Shape></Transform><Transform id="x3d-obj-8a9863-transform" DEF="x3d-obj-8a9863-transform" translation="2.467 -2.102 -0" rotation="-0 0 0.000 3.140" scale="0.100 0.196 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-8a9863-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-8a9863" DEF="x3d-obj-8a9863"></Cylinder></Shape></Transform><Transform id="x3d-obj-ec4d4f-transform" DEF="x3d-obj-ec4d4f-transform" translation="4.081 -0.962 -0" rotation="0 0 -0.166 2.083" scale="0.100 0.191 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-ec4d4f-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-ec4d4f" DEF="x3d-obj-ec4d4f"></Cylinder></Shape></Transform><Transform id="x3d-obj-3a0490-transform" DEF="x3d-obj-3a0490-transform" translation="4.249 -1.057 -0" rotation="0 0 -0.171 2.083" scale="0.100 0.196 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-3a0490-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-3a0490" DEF="x3d-obj-3a0490"></Cylinder></Shape></Transform><Transform id="x3d-obj-27f532-transform" DEF="x3d-obj-27f532-transform" translation="4.081 0.962 0" rotation="-0 0 -0.166 1.059" scale="0.100 0.191 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-27f532-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-27f532" DEF="x3d-obj-27f532"></Cylinder></Shape></Transform><Transform id="x3d-obj-fb3040-transform" DEF="x3d-obj-fb3040-transform" translation="4.249 1.057 0" rotation="-0 0 -0.171 1.059" scale="0.100 0.196 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-fb3040-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-fb3040" DEF="x3d-obj-fb3040"></Cylinder></Shape></Transform><Transform id="x3d-obj-6ce552-transform" DEF="x3d-obj-6ce552-transform" translation="2.468 1.908 0" rotation="0 -0 0.000 0.002" scale="0.100 0.191 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565"
+ id="x3d-obj-6ce552-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-6ce552" DEF="x3d-obj-6ce552"></Cylinder></Shape></Transform><Transform id="x3d-obj-673677-transform" DEF="x3d-obj-673677-transform" translation="2.467 2.102 0" rotation="0 -0 0.000 0.002" scale="0.100 0.196 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-673677-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-673677" DEF="x3d-obj-673677"></Cylinder></Shape></Transform><Transform id="x3d-obj-fcc282-transform" DEF="x3d-obj-fcc282-transform" translation="0 1.903 -0" rotation="0 0 -0 0" scale="0.100 0.192 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-fcc282-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-fcc282" DEF="x3d-obj-fcc282"></Cylinder></Shape></Transform><Transform id="x3d-obj-bbbbae-transform" DEF="x3d-obj-bbbbae-transform" translation="0 2.097 0" rotation="0 0 -0 0" scale="0.100 0.197 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-bbbbae-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-bbbbae" DEF="x3d-obj-bbbbae"></Cylinder></Shape></Transform><Transform id="x3d-obj-b05866-transform" DEF="x3d-obj-b05866-transform" translation="-2.468 1.908 -0" rotation="-0 0 -0.000 0.002" scale="0.100 0.191 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-b05866-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-b05866" DEF="x3d-obj-b05866"></Cylinder></Shape></Transform><Transform id="x3d-obj-a2d58b-transform" DEF="x3d-obj-a2d58b-transform" translation="-2.467 2.102 -0" rotation="-0 0 -0.000 0.002" scale="0.100 0.196 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-a2d58b-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-a2d58b" DEF="x3d-obj-a2d58b"></Cylinder></Shape></Transform><Transform id="x3d-obj-48e8a3-transform" DEF="x3d-obj-48e8a3-transform" translation="-3.637 0.713 -0"><Shape onclick="pickAtom(0)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-48e8a3-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-48e8a3" DEF="x3d-obj-48e8a3"></Sphere></Shape></Transform><Transform id="x3d-obj-a90dda-transform" DEF="x3d-obj-a90dda-transform" translation="-3.637 -0.713 0"><Shape onclick="pickAtom(1)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-a90dda-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-a90dda" DEF="x3d-obj-a90dda"></Sphere></Shape></Transform><Transform id="x3d-obj-beb596-transform" DEF="x3d-obj-beb596-transform" translation="-2.469 -1.400 0"><Shape onclick="pickAtom(2)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-beb596-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-beb596" DEF="x3d-obj-beb596"></Sphere></Shape></Transform><Transform id="x3d-obj-0ec69f-transform" DEF="x3d-obj-0ec69f-transform" translation="-1.214 -0.714 0"><Shape onclick="pickAtom(3)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-0ec69f-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-0ec69f" DEF="x3d-obj-0ec69f"></Sphere></Shape></Transform><Transform id="x3d-obj-43fe16-transform" DEF="x3d-obj-43fe16-transform" translation="-0 -1.394 -0"><Shape onclick="pickAtom(4)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-43fe16-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-43fe16" DEF="x3d-obj-43fe16"></Sphere></Shape></Transform><Transform id="x3d-obj-571f7f-transform" DEF="x3d-obj-571f7f-transform" translation="1.214 -0.714 -0"><Shape onclick="pickAtom(5)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-571f7f-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-571f7f" DEF="x3d-obj-571f7f"></Sphere></Shape></Transform><Transform id="x3d-obj-1fb467-transform" DEF="x3d-obj-1fb467-transform" translation="2.469 -1.400 -0"><Shape onclick="pickAtom(6)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-1fb467-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-1fb467" DEF="x3d-obj-1fb467"></Sphere></Shape></Transform><Transform id="x3d-obj-a51ddb-transform" DEF="x3d-obj-a51ddb-transform" translation="3.637 -0.713 -0"><Shape onclick="pickAtom(7)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-a51ddb-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-a51ddb" DEF="x3d-obj-a51ddb"></Sphere></Shape></Transform><Transform id="x3d-obj-ed644e-transform" DEF="x3d-obj-ed644e-transform" translation="3.637 0.713 0"><Shape onclick="pickAtom(8)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-ed644e-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-ed644e" DEF="x3d-obj-ed644e"></Sphere></Shape></Transform><Transform id="x3d-obj-1679b0-transform" DEF="x3d-obj-1679b0-transform" translation="2.469 1.400 0"><Shape onclick="pickAtom(9)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-1679b0-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-1679b0" DEF="x3d-obj-1679b0"></Sphere></Shape></Transform><Transform id="x3d-obj-c7532d-transform" DEF="x3d-obj-c7532d-transform" translation="1.214 0.714 0"><Shape onclick="pickAtom(10)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-c7532d-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-c7532d" DEF="x3d-obj-c7532d"></Sphere></Shape></Transform><Transform id="x3d-obj-53c4f7-transform" DEF="x3d-obj-53c4f7-transform" translation="-0 1.394 -0"><Shape onclick="pickAtom(11)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-53c4f7-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-53c4f7" DEF="x3d-obj-53c4f7"></Sphere></Shape></Transform><Transform id="x3d-obj-77134d-transform" DEF="x3d-obj-77134d-transform" translation="-1.214 0.714 -0"><Shape onclick="pickAtom(12)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-77134d-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-77134d" DEF="x3d-obj-77134d"></Sphere></Shape></Transform><Transform id="x3d-obj-cc6298-transform" DEF="x3d-obj-cc6298-transform" translation="-2.469 1.400 -0"><Shape onclick="pickAtom(13)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-cc6298-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-cc6298" DEF="x3d-obj-cc6298"></Sphere></Shape></Transform><Transform id="x3d-obj-e675c2-transform" DEF="x3d-obj-e675c2-transform" translation="-4.581 1.243 -0"><Shape onclick="pickAtom(14)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-e675c2-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-e675c2" DEF="x3d-obj-e675c2"></Sphere></Shape></Transform><Transform id="x3d-obj-100a76-transform" DEF="x3d-obj-100a76-transform" translation="-4.581 -1.243 0"><Shape onclick="pickAtom(15)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-100a76-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-100a76" DEF="x3d-obj-100a76"></Sphere></Shape></Transform><Transform id="x3d-obj-de5d16-transform" DEF="x3d-obj-de5d16-transform" translation="-2.467 -2.483 0"><Shape onclick="pickAtom(16)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-de5d16-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-de5d16" DEF="x3d-obj-de5d16"></Sphere></Shape></Transform><Transform id="x3d-obj-14fdd5-transform" DEF="x3d-obj-14fdd5-transform" translation="-0 -2.478 -0"><Shape onclick="pickAtom(17)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-14fdd5-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48"
+ id="x3d-obj-14fdd5" DEF="x3d-obj-14fdd5"></Sphere></Shape></Transform><Transform id="x3d-obj-8107a2-transform" DEF="x3d-obj-8107a2-transform" translation="2.467 -2.483 -0"><Shape onclick="pickAtom(18)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-8107a2-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-8107a2" DEF="x3d-obj-8107a2"></Sphere></Shape></Transform><Transform id="x3d-obj-632892-transform" DEF="x3d-obj-632892-transform" translation="4.581 -1.243 -0"><Shape onclick="pickAtom(19)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-632892-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-632892" DEF="x3d-obj-632892"></Sphere></Shape></Transform><Transform id="x3d-obj-64989a-transform" DEF="x3d-obj-64989a-transform" translation="4.581 1.243 0"><Shape onclick="pickAtom(20)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-64989a-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-64989a" DEF="x3d-obj-64989a"></Sphere></Shape></Transform><Transform id="x3d-obj-61571b-transform" DEF="x3d-obj-61571b-transform" translation="2.467 2.483 0"><Shape onclick="pickAtom(21)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-61571b-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-61571b" DEF="x3d-obj-61571b"></Sphere></Shape></Transform><Transform id="x3d-obj-7860a4-transform" DEF="x3d-obj-7860a4-transform" translation="0 2.478 0"><Shape onclick="pickAtom(22)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-7860a4-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-7860a4" DEF="x3d-obj-7860a4"></Sphere></Shape></Transform><Transform id="x3d-obj-e52314-transform" DEF="x3d-obj-e52314-transform" translation="-2.467 2.483 -0"><Shape onclick="pickAtom(23)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-e52314-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-e52314" DEF="x3d-obj-e52314"></Sphere></Shape></Transform></group>
+        <transform id="anhydride-placement" translation="0 0 3.2" rotation="1 0 0 0"><Transform id="x3d-obj-959d2a-transform" DEF="x3d-obj-959d2a-transform" translation="1.794 -1.774 -0.000" rotation="0 -0 0.094 0.378" scale="0.100 0.254 0.100"><Shape><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-959d2a-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-959d2a" DEF="x3d-obj-959d2a"></Cylinder></Shape></Transform><Transform id="x3d-obj-4bc5e5-transform" DEF="x3d-obj-4bc5e5-transform" translation="1.701 -1.541 -0" rotation="0 -0 0.091 0.378" scale="0.100 0.246 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-4bc5e5-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-4bc5e5" DEF="x3d-obj-4bc5e5"></Cylinder></Shape></Transform><Transform id="x3d-obj-8f69ed-transform" DEF="x3d-obj-8f69ed-transform" translation="1.589 -1.855 -0.000" rotation="0 -0 0.094 0.378" scale="0.100 0.254 0.100"><Shape><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-8f69ed-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-8f69ed" DEF="x3d-obj-8f69ed"></Cylinder></Shape></Transform><Transform id="x3d-obj-70cfb9-transform" DEF="x3d-obj-70cfb9-transform" translation="1.497 -1.622 -0" rotation="0 -0 0.091 0.378" scale="0.100 0.246 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-70cfb9-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-70cfb9" DEF="x3d-obj-70cfb9"></Cylinder></Shape></Transform><Transform id="x3d-obj-e82a74-transform" DEF="x3d-obj-e82a74-transform" translation="1.746 -0.666 0" rotation="-0 0 -0.176 0.623" scale="0.100 0.301 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-e82a74-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-e82a74" DEF="x3d-obj-e82a74"></Cylinder></Shape></Transform><Transform id="x3d-obj-ba9f82-transform" DEF="x3d-obj-ba9f82-transform" translation="1.922 -0.421 0" rotation="-0 0 -0.177 0.623" scale="0.100 0.303 0.100"><Shape><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-ba9f82-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-ba9f82" DEF="x3d-obj-ba9f82"></Cylinder></Shape></Transform><Transform id="x3d-obj-a5ec4c-transform" DEF="x3d-obj-a5ec4c-transform" translation="1.922 0.421 0" rotation="-0 0 0.177 0.623" scale="0.100 0.303 0.100"><Shape><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-a5ec4c-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-a5ec4c" DEF="x3d-obj-a5ec4c"></Cylinder></Shape></Transform><Transform id="x3d-obj-8fee37-transform" DEF="x3d-obj-8fee37-transform" translation="1.746 0.666 -0" rotation="-0 0 0.176 0.623" scale="0.100 0.301 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-8fee37-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-8fee37" DEF="x3d-obj-8fee37"></Cylinder></Shape></Transform><Transform id="x3d-obj-6a3734-transform" DEF="x3d-obj-6a3734-transform" translation="1.701 1.541 0" rotation="0 0 -0.091 0.378" scale="0.100 0.246 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-6a3734-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-6a3734" DEF="x3d-obj-6a3734"></Cylinder></Shape></Transform><Transform id="x3d-obj-466ae9-transform" DEF="x3d-obj-466ae9-transform" translation="1.794 1.774 0.000" rotation="0 0 -0.094 0.378" scale="0.100 0.254 0.100"><Shape><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-466ae9-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-466ae9" DEF="x3d-obj-466ae9"></Cylinder></Shape></Transform><Transform id="x3d-obj-e2abb9-transform" DEF="x3d-obj-e2abb9-transform" translation="1.497 1.622 0" rotation="0 0 -0.091 0.378" scale="0.100 0.246 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-e2abb9-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-e2abb9" DEF="x3d-obj-e2abb9"></Cylinder></Shape></Transform><Transform id="x3d-obj-d17aba-transform" DEF="x3d-obj-d17aba-transform" translation="1.589 1.855 0.000" rotation="0 0 -0.094 0.378" scale="0.100 0.254 0.100"><Shape><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-d17aba-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-d17aba" DEF="x3d-obj-d17aba"></Cylinder></Shape></Transform><Transform id="x3d-obj-55914c-transform" DEF="x3d-obj-55914c-transform" translation="0.867 0.944 0" rotation="0 -0 0.316 1.886" scale="0.100 0.332 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-55914c-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-55914c" DEF="x3d-obj-55914c"></Cylinder></Shape></Transform><Transform id="x3d-obj-d254c7-transform" DEF="x3d-obj-d254c7-transform" translation="0.551 0.841 0" rotation="0 -0 0.316 1.886" scale="0.100 0.332 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-d254c7-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-d254c7" DEF="x3d-obj-d254c7"></Cylinder></Shape></Transform><Transform id="x3d-obj-4d3df0-transform" DEF="x3d-obj-4d3df0-transform" translation="0.110 0.146 0" rotation="-0 0 0 3.142" scale="0.100 0.292 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-4d3df0-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-4d3df0" DEF="x3d-obj-4d3df0"></Cylinder></Shape></Transform><Transform id="x3d-obj-256bd2-transform" DEF="x3d-obj-256bd2-transform" translation="0.110 -0.146 -0" rotation="-0 0 0 3.142" scale="0.100 0.292 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-256bd2-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-256bd2" DEF="x3d-obj-256bd2"></Cylinder></Shape></Transform><Transform id="x3d-obj-0d7771-transform" DEF="x3d-obj-0d7771-transform" translation="-0.110 0.146 0" rotation="-0 0 0 3.142" scale="0.100 0.292 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-0d7771-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-0d7771" DEF="x3d-obj-0d7771"></Cylinder></Shape></Transform><Transform id="x3d-obj-74f2eb-transform" DEF="x3d-obj-74f2eb-transform" translation="-0.110 -0.146 -0" rotation="-0 0 0 3.142" scale="0.100 0.292 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-74f2eb-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-74f2eb" DEF="x3d-obj-74f2eb"></Cylinder></Shape></Transform><Transform id="x3d-obj-699493-transform" DEF="x3d-obj-699493-transform" translation="0.867 -0.944 -0" rotation="-0 0 0.316 1.256" scale="0.100 0.332 0.100"><Shape><Appearance><Material
+ diffuseColor="0.565 0.565 0.565" id="x3d-obj-699493-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-699493" DEF="x3d-obj-699493"></Cylinder></Shape></Transform><Transform id="x3d-obj-c99742-transform" DEF="x3d-obj-c99742-transform" translation="0.551 -0.841 -0" rotation="-0 0 0.316 1.256" scale="0.100 0.332 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-c99742-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-c99742" DEF="x3d-obj-c99742"></Cylinder></Shape></Transform><Transform id="x3d-obj-682a51-transform" DEF="x3d-obj-682a51-transform" translation="-0.389 0.987 -0" rotation="-0 0 0.144 0.874" scale="0.100 0.188 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-682a51-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-682a51" DEF="x3d-obj-682a51"></Cylinder></Shape></Transform><Transform id="x3d-obj-39bec2-transform" DEF="x3d-obj-39bec2-transform" translation="-0.535 1.110 -0" rotation="-0 0 0.148 0.874" scale="0.100 0.194 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-39bec2-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-39bec2" DEF="x3d-obj-39bec2"></Cylinder></Shape></Transform><Transform id="x3d-obj-e9234b-transform" DEF="x3d-obj-e9234b-transform" translation="-0.389 -0.987 0" rotation="0 -0 0.144 2.268" scale="0.100 0.188 0.100"><Shape><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-e9234b-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="true" top="false" id="x3d-obj-e9234b" DEF="x3d-obj-e9234b"></Cylinder></Shape></Transform><Transform id="x3d-obj-46e387-transform" DEF="x3d-obj-46e387-transform" translation="-0.535 -1.110 0" rotation="0 -0 0.148 2.268" scale="0.100 0.194 0.100"><Shape><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-46e387-appearance-material"></Material></Appearance><Cylinder radius="1" height="1" bottom="false" top="true" id="x3d-obj-46e387" DEF="x3d-obj-46e387"></Cylinder></Shape></Transform><Transform id="x3d-obj-73cfda-transform" DEF="x3d-obj-73cfda-transform" translation="1.855 -2.226 -0.000"><Shape onclick="pickAtom(24)"><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-73cfda-appearance-material"></Material></Appearance><Sphere radius="0.380" sphere-points="48" id="x3d-obj-73cfda" DEF="x3d-obj-73cfda"></Sphere></Shape></Transform><Transform id="x3d-obj-a6f10c-transform" DEF="x3d-obj-a6f10c-transform" translation="1.417 -1.124 0"><Shape onclick="pickAtom(25)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-a6f10c-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-a6f10c" DEF="x3d-obj-a6f10c"></Sphere></Shape></Transform><Transform id="x3d-obj-b95b89-transform" DEF="x3d-obj-b95b89-transform" translation="2.225 -0 0"><Shape onclick="pickAtom(26)"><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-b95b89-appearance-material"></Material></Appearance><Sphere radius="0.380" sphere-points="48" id="x3d-obj-b95b89" DEF="x3d-obj-b95b89"></Sphere></Shape></Transform><Transform id="x3d-obj-a53efb-transform" DEF="x3d-obj-a53efb-transform" translation="1.417 1.124 -0"><Shape onclick="pickAtom(27)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-a53efb-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-a53efb" DEF="x3d-obj-a53efb"></Sphere></Shape></Transform><Transform id="x3d-obj-3abd2b-transform" DEF="x3d-obj-3abd2b-transform" translation="1.855 2.226 0.000"><Shape onclick="pickAtom(28)"><Appearance><Material diffuseColor="1 0.051 0.051" id="x3d-obj-3abd2b-appearance-material"></Material></Appearance><Sphere radius="0.380" sphere-points="48" id="x3d-obj-3abd2b" DEF="x3d-obj-3abd2b"></Sphere></Shape></Transform><Transform id="x3d-obj-86ae35-transform" DEF="x3d-obj-86ae35-transform" translation="0 0.662 0"><Shape onclick="pickAtom(29)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-86ae35-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-86ae35" DEF="x3d-obj-86ae35"></Sphere></Shape></Transform><Transform id="x3d-obj-b74190-transform" DEF="x3d-obj-b74190-transform" translation="-0 -0.662 -0"><Shape onclick="pickAtom(30)"><Appearance><Material diffuseColor="0.565 0.565 0.565" id="x3d-obj-b74190-appearance-material"></Material></Appearance><Sphere radius="0.425" sphere-points="48" id="x3d-obj-b74190" DEF="x3d-obj-b74190"></Sphere></Shape></Transform><Transform id="x3d-obj-8973db-transform" DEF="x3d-obj-8973db-transform" translation="-0.827 1.354 -0"><Shape onclick="pickAtom(31)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-8973db-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-8973db" DEF="x3d-obj-8973db"></Sphere></Shape></Transform><Transform id="x3d-obj-38ae8b-transform" DEF="x3d-obj-38ae8b-transform" translation="-0.827 -1.354 0"><Shape onclick="pickAtom(32)"><Appearance><Material diffuseColor="1 1 1" id="x3d-obj-38ae8b-appearance-material"></Material></Appearance><Sphere radius="0.300" sphere-points="48" id="x3d-obj-38ae8b" DEF="x3d-obj-38ae8b"></Sphere></Shape></Transform></transform>
+        <switch id="forming-switch" whichChoice="0">
+          <shape>
+            <appearance><material emissiveColor="0.85 0.35 0.05" diffuseColor="0 0 0"></material></appearance>
+            <lineset vertexCount="2 2"><coordinate id="forming-coords" point="0 0 0 0 0 0 0 0 0 0 0 0"></coordinate></lineset>
+          </shape>
+        </switch>
+        <switch id="forming-bond-switch-0" whichChoice="-1"><transform id="forming-bond-0" translation="0 0 0" rotation="1 0 0 0" scale="0.1 1 0.1"><shape><appearance><material diffuseColor="0.565 0.565 0.565"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform></switch><switch id="forming-bond-switch-1" whichChoice="-1"><transform id="forming-bond-1" translation="0 0 0" rotation="1 0 0 0" scale="0.1 1 0.1"><shape><appearance><material diffuseColor="0.565 0.565 0.565"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform></switch>
+        <switch id="force-arrow-switch-0" whichChoice="-1"><transform id="force-arrow-0" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-0-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-0-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-1" whichChoice="-1"><transform id="force-arrow-1" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-1-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-1-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-2" whichChoice="-1"><transform id="force-arrow-2" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-2-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-2-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-3" whichChoice="-1"><transform id="force-arrow-3" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-3-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-3-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-4" whichChoice="-1"><transform id="force-arrow-4" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-4-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-4-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-5" whichChoice="-1"><transform id="force-arrow-5" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-5-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-5-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-6" whichChoice="-1"><transform id="force-arrow-6" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-6-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-6-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-7" whichChoice="-1"><transform id="force-arrow-7" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-7-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-7-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-8" whichChoice="-1"><transform id="force-arrow-8" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-8-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-8-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-9" whichChoice="-1"><transform id="force-arrow-9" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-9-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-9-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-10" whichChoice="-1"><transform id="force-arrow-10" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-10-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-10-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-11" whichChoice="-1"><transform id="force-arrow-11" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-11-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-11-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-12" whichChoice="-1"><transform id="force-arrow-12" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-12-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-12-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-13" whichChoice="-1"><transform id="force-arrow-13" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-13-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-13-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-14" whichChoice="-1"><transform id="force-arrow-14" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-14-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-14-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-15" whichChoice="-1"><transform id="force-arrow-15" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-15-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-15-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-16" whichChoice="-1"><transform id="force-arrow-16" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-16-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-16-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-17" whichChoice="-1"><transform id="force-arrow-17" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-17-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-17-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-18" whichChoice="-1"><transform id="force-arrow-18" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-18-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-18-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-19" whichChoice="-1"><transform id="force-arrow-19" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-19-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-19-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-20" whichChoice="-1"><transform id="force-arrow-20" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-20-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-20-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-21" whichChoice="-1"><transform id="force-arrow-21" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-21-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-21-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-22" whichChoice="-1"><transform id="force-arrow-22" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-22-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-22-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-23" whichChoice="-1"><transform id="force-arrow-23" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-23-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-23-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-24" whichChoice="-1"><transform id="force-arrow-24" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-24-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-24-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-25" whichChoice="-1"><transform id="force-arrow-25" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-25-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-25-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-26" whichChoice="-1"><transform id="force-arrow-26" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-26-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-26-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-27" whichChoice="-1"><transform id="force-arrow-27" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-27-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-27-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-28" whichChoice="-1"><transform id="force-arrow-28" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-28-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-28-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-29" whichChoice="-1"><transform id="force-arrow-29" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-29-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-29-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-30" whichChoice="-1"><transform id="force-arrow-30" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-30-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-30-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-31" whichChoice="-1"><transform id="force-arrow-31" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-31-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-31-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="force-arrow-switch-32" whichChoice="-1"><transform id="force-arrow-32" translation="0 0 0" rotation="1 0 0 0"><transform id="force-arrow-32-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="force-arrow-32-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.10 0.45 0.80" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-0" whichChoice="-1"><transform id="mode-arrow-0" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-0-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-0-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-1" whichChoice="-1"><transform id="mode-arrow-1" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-1-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-1-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-2" whichChoice="-1"><transform id="mode-arrow-2" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-2-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-2-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-3" whichChoice="-1"><transform id="mode-arrow-3" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-3-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-3-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-4" whichChoice="-1"><transform id="mode-arrow-4" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-4-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-4-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-5" whichChoice="-1"><transform id="mode-arrow-5" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-5-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-5-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-6" whichChoice="-1"><transform id="mode-arrow-6" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-6-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-6-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-7" whichChoice="-1"><transform id="mode-arrow-7" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-7-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-7-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-8" whichChoice="-1"><transform id="mode-arrow-8" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-8-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-8-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-9" whichChoice="-1"><transform id="mode-arrow-9" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-9-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-9-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-10" whichChoice="-1"><transform id="mode-arrow-10" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-10-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-10-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-11" whichChoice="-1"><transform id="mode-arrow-11" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-11-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-11-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-12" whichChoice="-1"><transform id="mode-arrow-12" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-12-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-12-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-13" whichChoice="-1"><transform id="mode-arrow-13" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-13-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-13-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-14" whichChoice="-1"><transform id="mode-arrow-14" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-14-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-14-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-15" whichChoice="-1"><transform id="mode-arrow-15" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-15-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-15-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-16" whichChoice="-1"><transform id="mode-arrow-16" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-16-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-16-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-17" whichChoice="-1"><transform id="mode-arrow-17" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-17-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-17-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-18" whichChoice="-1"><transform id="mode-arrow-18" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-18-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-18-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-19" whichChoice="-1"><transform id="mode-arrow-19" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-19-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-19-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-20" whichChoice="-1"><transform id="mode-arrow-20" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-20-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-20-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-21" whichChoice="-1"><transform id="mode-arrow-21" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-21-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-21-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-22" whichChoice="-1"><transform id="mode-arrow-22" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-22-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-22-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-23" whichChoice="-1"><transform id="mode-arrow-23" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-23-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-23-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-24" whichChoice="-1"><transform id="mode-arrow-24" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-24-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-24-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-25" whichChoice="-1"><transform id="mode-arrow-25" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-25-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-25-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-26" whichChoice="-1"><transform id="mode-arrow-26" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-26-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-26-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-27" whichChoice="-1"><transform id="mode-arrow-27" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-27-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-27-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-28" whichChoice="-1"><transform id="mode-arrow-28" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-28-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-28-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-29" whichChoice="-1"><transform id="mode-arrow-29" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-29-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-29-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-30" whichChoice="-1"><transform id="mode-arrow-30" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-30-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-30-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-31" whichChoice="-1"><transform id="mode-arrow-31" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-31-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-31-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch><switch id="mode-arrow-switch-32" whichChoice="-1"><transform id="mode-arrow-32" translation="0 0 0" rotation="1 0 0 0"><transform id="mode-arrow-32-shaft" translation="0 0.5 0" scale="0.045 1 0.045"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cylinder radius="1" height="1"></cylinder></shape></transform><transform id="mode-arrow-32-head" translation="0 1.15 0" scale="1 1 1"><shape><appearance><material diffuseColor="0.88 0.00 0.48" specularColor="0.3 0.3 0.3"></material></appearance><cone bottomRadius="0.11" height="0.3"></cone></shape></transform></transform></switch>
+        <switch id="axes-switch" whichChoice="-1">
+          <shape>
+            <appearance><material emissiveColor="1 1 1" diffuseColor="0 0 0"></material></appearance>
+            <lineset vertexCount="2 2 2">
+              <coordinate point="0 0 0 4 0 0 0 0 0 0 4 0 0 0 0 0 0 4"></coordinate>
+              <color color="0.85 0.1 0.1 0.85 0.1 0.1 0.1 0.6 0.1 0.1 0.6 0.1 0.1 0.25 0.9 0.1 0.25 0.9"></color>
+            </lineset>
+          </shape>
+        </switch>
+      </scene>
+    </x3d>
+    <div class="view-bar">
+      <button data-view="vp-oblique">Oblique</button>
+      <button data-view="vp-top">Top (down z)</button>
+      <button data-view="vp-long">Along long axis (x)</button>
+      <button data-view="vp-short">Along C9&ndash;C10 (y)</button>
+      <span class="checks" style="margin-left:auto">
+        <label title="forming C&middot;&middot;&middot;C pairs: a line, bonds, or bonds below the cutoff (auto)">forming C&middot;&middot;&middot;C
+          <select id="forming-style"><option value="auto">auto</option><option value="line">line</option>
+            <option value="bond">bond</option><option value="off">off</option></select></label>
+        <label title="auto: drawn as a bond below this C&middot;&middot;&middot;C distance">bond &lt;
+          <input type="number" id="forming-cutoff" value="1.8" step="0.05" min="1" max="3" style="width:58px"> &Aring;</label>
+        <label><input type="checkbox" id="show-axes"> frame axes</label>
+      </span>
+    </div>
+    <div class="view-bar legend">
+      <span class="mode" id="mode-label">builder</span>
+      <span><i class="swatch" style="background:#d9590d"></i>forming C&middot;&middot;&middot;C pairs (minimax matching; bonds when formed)</span>
+      <span><i class="swatch" style="background:#e0a000"></i>selected atoms</span>
+      <span><i class="swatch" style="background:#d91a1a"></i>x</span>
+      <span><i class="swatch" style="background:#1a991a"></i>y</span>
+      <span><i class="swatch" style="background:#1a40e6"></i>z</span>
+    </div>
+  </section>
+
+  <div class="stack">
+    <section class="panel">
+      <h2>Placement</h2>
+      <div class="presets" id="presets"></div>
+      <div class="control">
+        <label for="kind">Distance</label>
+        <select id="kind">
+          <option value="height">height (z of C=C midpoint)</option>
+          <option value="centers">centers (ring centroid to C=C midpoint)</option>
+          <option value="max_forming">max forming C&middot;&middot;&middot;C</option>
+        </select>
+        <span></span>
+      </div>
+      <div id="controls"></div>
+      <p class="hint">Distances in &Aring;, angles in degrees. fold lifts the anhydride ring away from the anthracene
+        (rotation about the C=C); roll tilts the C=C out of the plane; twist turns it in the plane.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Optimize</h2>
+      <div class="offline" id="opt-offline">Optimizer offline. Serve this page with
+        <code>python -m MartiniFuncs.optimize.server</code> (or the container's <code>server</code> app) to
+        optimize the shown pair.</div>
+      <div id="opt-controls">
+        <div class="field"><label for="opt-model">Model</label><select id="opt-model"></select></div>
+        <div class="field"><label for="opt-constraint">Constraint</label>
+          <select id="opt-constraint">
+            <option value="fix_distances">fix forming C&middot;&middot;&middot;C distances</option>
+            <option value="restrain_distances">restrain forming distances (harmonic)</option>
+            <option value="fix_atoms">fix selected atoms</option>
+            <option value="none">none (free)</option>
+          </select></div>
+        <div class="field" id="opt-k-row"><label for="opt-k">k (eV/&Aring;&sup2;)</label><input id="opt-k" type="number" value="10" step="1" min="0"></div>
+        <div class="field"><label for="opt-atoms">Selected atoms</label><input id="opt-atoms" type="text"></div>
+        <p class="hint">Rows 1&ndash;24 anthracene, 25&ndash;33 MA (as in the XYZ export). Default: the four forming
+          carbons. Click atoms in the view to add or remove them.</p>
+        <div class="field"><label for="opt-optimizer">Optimizer</label>
+          <select id="opt-optimizer">
+            <option value="BFGS">BFGS</option><option value="LBFGS">LBFGS</option><option value="FIRE">FIRE</option>
+            <option value="sella_min">Sella (minimum)</option><option value="sella_ts">Sella (transition state)</option>
+          </select></div>
+        <div class="field" id="opt-sella-row"><label for="opt-sella-hessian">Sella Hessian</label>
+          <select id="opt-sella-hessian" title="Sella's own iterative estimate, or the model's Hessian (method as under Forces &amp; vibrations)">
+            <option value="sella">Sella's own (iterative)</option>
+            <option value="model">model Hessian when Sella needs one</option>
+            <option value="every">model Hessian every N steps</option></select></div>
+        <div class="field" id="opt-sella-every-row"><label for="opt-sella-every">N (steps)</label>
+          <input id="opt-sella-every" type="number" value="5" step="1" min="1"></div>
+        <div class="pair">
+          <div class="field"><label for="opt-fmax">fmax (eV/&Aring;)</label><input id="opt-fmax" type="number" value="0.05" step="0.01" min="0.001"></div>
+          <div class="field"><label for="opt-steps">max steps</label><input id="opt-steps" type="number" value="300" step="10" min="1"></div>
+          <div class="field"><label for="opt-charge">charge</label><input id="opt-charge" type="number" value="0" step="1"></div>
+          <div class="field"><label for="opt-spin">spin mult.</label><input id="opt-spin" type="number" value="1" step="1" min="1"></div>
+        </div>
+        <div class="row">
+          <button class="primary" id="opt-run">Optimize shown geometry</button>
+          <button id="opt-cancel" disabled>Cancel</button>
+          <button id="opt-builder" disabled>Back to builder</button>
+        </div>
+        <div class="status" id="opt-status"></div>
+        <svg class="plot" id="opt-plot" viewBox="0 0 360 110" preserveAspectRatio="none"></svg>
+        <div class="frames">
+          <input type="range" id="opt-frame" min="0" max="0" value="0" disabled>
+          <span id="opt-frame-label">no frames</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="analysis-panel">
+      <h2>Forces &amp; vibrations</h2>
+      <div class="row">
+        <button id="calc-forces">Calculate forces</button>
+        <button id="calc-hessian">Calculate Hessian</button>
+        <select id="hessian-method" title="Hessian: the model's own second derivatives, central finite differences of the forces (6N force calls), or analytic when the model has it">
+          <option value="auto">auto</option><option value="analytic">analytic</option>
+          <option value="finite_diff">finite differences</option></select>
+      </div>
+      <p class="hint">On the shown geometry, with the model, charge and spin of the Optimize panel. The result attaches
+        to the shown saved result (same model), otherwise it is saved as a new single-point result.</p>
+      <div class="status" id="analysis-status"></div>
+      <div class="row">
+        <label><input type="checkbox" id="show-forces" checked> force arrows</label>
+        <label title="longest arrow 1.5 Å"><input type="checkbox" id="force-auto" checked> auto scale</label>
+        <label>or <input type="number" id="force-scale" value="1" step="0.1" min="0.01" style="width:60px"> Å per eV/Å</label>
+      </div>
+      <div class="hint" id="force-info"></div>
+      <div id="vib-box" hidden>
+        <div class="field"><label for="vib-mode">Mode</label><select id="vib-mode"></select></div>
+        <div class="control"><label for="vib-amp">amplitude</label>
+          <input type="range" id="vib-amp" min="0.05" max="1" step="0.05" value="0.4"><span id="vib-amp-label">0.40 Å</span></div>
+        <div class="row">
+          <button id="vib-play">Play</button>
+          <label><input type="checkbox" id="vib-arrows" checked> mode arrows</label>
+        </div>
+        <div class="vib-info" id="vib-info"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Saved results</h2>
+      <div class="hint" id="results-store"></div>
+      <table class="results" id="results"></table>
+      <div class="row">
+        <button id="results-export">Export JSON</button>
+        <button id="results-import-button">Import JSON</button>
+        <input type="file" id="results-import" accept=".json,application/json" hidden>
+        <label title="store every optimization step with the result (larger files)"><input type="checkbox" id="results-path" checked> keep paths</label>
+      </div>
+      <div class="status" id="results-msg"></div>
+      <p class="hint">Finished optimizations are saved here. The ref button picks the reference for &Delta;E and the
+        metric differences; energies compare only for the same model, charge and spin. Show loads a result (its path,
+        if kept) into the view, and optimizing it continues from it; Settings copies its model and settings to the
+        Optimize panel. Click a name to rename it.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Measured metrics</h2>
+      <table id="metrics"></table>
+      <h2 style="margin-top:14px">Reference structures (flexible UMA; Show them from Saved results)</h2>
+      <table class="refs" id="references"></table>
+    </section>
+
+    <section class="panel">
+      <h2>Export</h2>
+      <div class="row">
+        <button class="primary" id="download-xyz">Download shown XYZ</button>
+        <button id="download-path" disabled>Download optimization path</button>
+        <button id="copy-python">Copy Python call</button>
+      </div>
+      <pre id="python-call"></pre>
+    </section>
+  </div>
+</main>
+
+<script type="application/json" id="builder-data">{"anthracene": {"symbols": ["C", "C", "C", "C", "C", "C", "C", "C", "C", "C", "C", "C", "C", "C", "H", "H", "H", "H", "H", "H", "H", "H", "H", "H"], "xyz": [[-3.637435, 0.712928, -3.9e-05], [-3.637444, -0.712921, 3.5e-05], [-2.468693, -1.399716, 7.5e-05], [-1.21399, -0.713931, 1.2e-05], [-0.0, -1.393784, -1e-06], [1.213987, -0.713935, -1.2e-05], [2.468693, -1.39972, -7.7e-05], [3.63744, -0.71293, -3.6e-05], [3.637438, 0.712921, 3.9e-05], [2.468699, 1.399712, 7.9e-05], [1.213989, 0.713932, 1.2e-05], [-0.0, 1.393783, -1e-06], [-1.213985, 0.713935, -1.1e-05], [-2.468699, 1.399717, -7.5e-05], [-4.580993, 1.243392, -3e-05], [-4.580993, -1.243385, 2.4e-05], [-2.466801, -2.483153, 7.8e-05], [-3e-06, -2.478354, -2e-06], [2.466796, -2.483159, -7.9e-05], [4.580991, -1.243395, -2.6e-05], [4.580994, 1.243382, 3.1e-05], [2.466803, 2.483153, 8.3e-05], [3e-06, 2.478354, 1e-06], [-2.466798, 2.483158, -7.9e-05]]}, "anhydride": {"symbols": ["O", "C", "O", "C", "O", "C", "C", "H", "H"], "xyz": [[1.85498, -2.226416, -0.000316], [1.417318, -1.123929, 1.2e-05], [2.224622, -0.0, 7e-06], [1.417311, 1.123917, -1.2e-05], [1.854984, 2.226429, 0.000299], [0.0, 0.661773, 2e-05], [-0.0, -0.661773, -2e-05], [-0.826631, 1.353587, -4.2e-05], [-0.82663, -1.353588, 3.7e-05]]}, "termini": [4, 11], "alkene": [29, 30], "central_ring": [3, 4, 5, 10, 11, 12], "ring_carbons": [25, 27, 29, 30], "spheres": [{"id": "x3d-obj-48e8a3", "atom": 0}, {"id": "x3d-obj-a90dda", "atom": 1}, {"id": "x3d-obj-beb596", "atom": 2}, {"id": "x3d-obj-0ec69f", "atom": 3}, {"id": "x3d-obj-43fe16", "atom": 4}, {"id": "x3d-obj-571f7f", "atom": 5}, {"id": "x3d-obj-1fb467", "atom": 6}, {"id": "x3d-obj-a51ddb", "atom": 7}, {"id": "x3d-obj-ed644e", "atom": 8}, {"id": "x3d-obj-1679b0", "atom": 9}, {"id": "x3d-obj-c7532d", "atom": 10}, {"id": "x3d-obj-53c4f7", "atom": 11}, {"id": "x3d-obj-77134d", "atom": 12}, {"id": "x3d-obj-cc6298", "atom": 13}, {"id": "x3d-obj-e675c2", "atom": 14}, {"id": "x3d-obj-100a76", "atom": 15}, {"id": "x3d-obj-de5d16", "atom": 16}, {"id": "x3d-obj-14fdd5", "atom": 17}, {"id": "x3d-obj-8107a2", "atom": 18}, {"id": "x3d-obj-632892", "atom": 19}, {"id": "x3d-obj-64989a", "atom": 20}, {"id": "x3d-obj-61571b", "atom": 21}, {"id": "x3d-obj-7860a4", "atom": 22}, {"id": "x3d-obj-e52314", "atom": 23}, {"id": "x3d-obj-73cfda", "atom": 24}, {"id": "x3d-obj-a6f10c", "atom": 25}, {"id": "x3d-obj-b95b89", "atom": 26}, {"id": "x3d-obj-a53efb", "atom": 27}, {"id": "x3d-obj-3abd2b", "atom": 28}, {"id": "x3d-obj-86ae35", "atom": 29}, {"id": "x3d-obj-b74190", "atom": 30}, {"id": "x3d-obj-8973db", "atom": 31}, {"id": "x3d-obj-38ae8b", "atom": 32}], "cylinders": [{"id": "x3d-obj-735089", "i": 0, "j": 1, "k": 14, "t": 0.427063, "s": 0.701336, "o2": -0.110439, "o3": -1.2e-05}, {"id": "x3d-obj-2967e3", "i": 0, "j": 1, "k": 14, "t": 0.572941, "s": 0.701336, "o2": -0.11044, "o3": -1e-06}, {"id": "x3d-obj-860eb7", "i": 0, "j": 1, "k": 14, "t": 0.379373, "s": 0.701336, "o2": 0.109561, "o3": -7e-06}, {"id": "x3d-obj-1dc23c", "i": 0, "j": 1, "k": 14, "t": 0.620633, "s": 0.701336, "o2": 0.109559, "o3": 1.1e-05}, {"id": "x3d-obj-856ab9", "i": 1, "j": 2, "k": 15, "t": 0.430319, "s": 0.737677, "o2": -0.109564, "o3": 5.1e-05}, {"id": "x3d-obj-f80d39", "i": 1, "j": 2, "k": 15, "t": 0.569491, "s": 0.737677, "o2": -0.11024, "o3": 5.7e-05}, {"id": "x3d-obj-5929ad", "i": 1, "j": 2, "k": 15, "t": 0.386075, "s": 0.737677, "o2": 0.110101, "o3": 5.1e-05}, {"id": "x3d-obj-bd4a6d", "i": 1, "j": 2, "k": 15, "t": 0.613552, "s": 0.737677, "o2": 0.109834, "o3": 6e-05}, {"id": "x3d-obj-e9fd1f", "i": 2, "j": 3, "k": 16, "t": 0.426597, "s": 0.699356, "o2": -0.109589, "o3": 5e-05}, {"id": "x3d-obj-5d9525", "i": 2, "j": 3, "k": 16, "t": 0.57339, "s": 0.699356, "o2": -0.109967, "o3": 4.1e-05}, {"id": "x3d-obj-d62668", "i": 2, "j": 3, "k": 16, "t": 0.379357, "s": 0.699356, "o2": 0.109907, "o3": 4.9e-05}, {"id": "x3d-obj-bd7c6c", "i": 2, "j": 3, "k": 16, "t": 0.620644, "s": 0.699356, "o2": 0.110443, "o3": 3.3e-05}, {"id": "x3d-obj-d6eb48", "i": 4, "j": 3, "k": 17, "t": 0.571566, "s": 0.718705, "o2": -0.110262, "o3": -6e-06}, {"id": "x3d-obj-a7e3d0", "i": 4, "j": 3, "k": 17, "t": 0.428392, "s": 0.718705, "o2": -0.110648, "o3": -4e-06}, {"id": "x3d-obj-6309d6", "i": 3, "j": 4, "k": 12, "t": 0.38276, "s": 0.718705, "o2": -0.109855, "o3": -1e-05}, {"id": "x3d-obj-317960", "i": 3, "j": 4, "k": 12, "t": 0.617662, "s": 0.718705, "o2": -0.1102, "o3": -7e-06}, {"id": "x3d-obj-757b7d", "i": 5, "j": 4, "k": 10, "t": 0.571607, "s": 0.718707, "o2": 0.110649, "o3": -3e-06}, {"id": "x3d-obj-fc4f26", "i": 5, "j": 4, "k": 10, "t": 0.428433, "s": 0.718707, "o2": 0.110263, "o3": -4e-06}, {"id": "x3d-obj-bf2147", "i": 4, "j": 5, "k": 17, "t": 0.382339, "s": 0.718707, "o2": 0.1102, "o3": -5e-06}, {"id": "x3d-obj-d3767e", "i": 4, "j": 5, "k": 17, "t": 0.617242, "s": 0.718707, "o2": 0.109854, "o3": -8e-06}, {"id": "x3d-obj-a29a4b", "i": 5, "j": 6, "k": 4, "t": 0.42661, "s": 0.699354, "o2": -0.109971, "o3": -3.7e-05}, {"id": "x3d-obj-7de34a", "i": 5, "j": 6, "k": 4, "t": 0.573402, "s": 0.699354, "o2": -0.109592, "o3": -4.7e-05}, {"id": "x3d-obj-dfb331", "i": 5, "j": 6, "k": 4, "t": 0.379356, "s": 0.699354, "o2": 0.110439, "o3": -3.9e-05}, {"id": "x3d-obj-8be78a", "i": 5, "j": 6, "k": 4, "t": 0.620642, "s": 0.699354, "o2": 0.109903, "o3": -5.4e-05}, {"id": "x3d-obj-61af4c", "i": 7, "j": 6, "k": 19, "t": 0.569488, "s": 0.737681, "o2": -0.110244, "o3": 5.9e-05}, {"id": "x3d-obj-de7987", "i": 6, "j": 7, "k": 18, "t": 0.569685, "s": 0.737681, "o2": -0.109568, "o3": -5.6e-05}, {"id": "x3d-obj-4456c2", "i": 6, "j": 7, "k": 18, "t": 0.386451, "s": 0.737681, "o2": 0.10983, "o3": -6e-05}, {"id": "x3d-obj-16dbdc", "i": 6, "j": 7, "k": 18, "t": 0.61393, "s": 0.737681, "o2": 0.110097, "o3": -5e-05}, {"id": "x3d-obj-33a5b6", "i": 7, "j": 8, "k": 19, "t": 0.427064, "s": 0.701336, "o2": -0.110439, "o3": -9e-06}, {"id": "x3d-obj-f856df", "i": 7, "j": 8, "k": 19, "t": 0.572942, "s": 0.701336, "o2": -0.110439, "o3": 2e-06}, {"id": "x3d-obj-1a1713", "i": 7, "j": 8, "k": 19, "t": 0.379373, "s": 0.701336, "o2": 0.109561, "o3": -3e-06}, {"id": "x3d-obj-9db241", "i": 7, "j": 8, "k": 19, "t": 0.620633, "s": 0.701336, "o2": 0.109561, "o3": 1.5e-05}, {"id": "x3d-obj-9b9675", "i": 8, "j": 9, "k": 20, "t": 0.430319, "s": 0.737684, "o2": -0.109562, "o3": 5.5e-05}, {"id": "x3d-obj-d1e96c", "i": 9, "j": 8, "k": 21, "t": 0.430508, "s": 0.737684, "o2": -0.110238, "o3": -6.3e-05}, {"id": "x3d-obj-892148", "i": 8, "j": 9, "k": 20, "t": 0.386074, "s": 0.737684, "o2": 0.110103, "o3": 5.6e-05}, {"id": "x3d-obj-11fcdb", "i": 9, "j": 8, "k": 21, "t": 0.386446, "s": 0.737684, "o2": 0.109835, "o3": -6.2e-05}, {"id": "x3d-obj-439b96", "i": 9, "j": 10, "k": 21, "t": 0.426598, "s": 0.699353, "o2": -0.109586, "o3": 5.3e-05}, {"id": "x3d-obj-f748f8", "i": 9, "j": 10, "k": 21, "t": 0.57339, "s": 0.699353, "o2": -0.109965, "o3": 4.3e-05}, {"id": "x3d-obj-40b50d", "i": 9, "j": 10, "k": 21, "t": 0.379359, "s": 0.699353, "o2": 0.10991, "o3": 5.2e-05}, {"id": "x3d-obj-a293e5", "i": 9, "j": 10, "k": 21, "t": 0.620645, "s": 0.699353, "o2": 0.110445, "o3": 3.5e-05}, {"id": "x3d-obj-702c94", "i": 5, "j": 10, "k": 4, "t": 0.427165, "s": 0.700346, "o2": -0.110012, "o3": 3e-06}, {"id": "x3d-obj-5a8235", "i": 5, "j": 10, "k": 4, "t": 0.572837, "s": 0.700346, "o2": -0.110012, "o3": -0.0}, {"id": "x3d-obj-04eba9", "i": 5, "j": 10, "k": 4, "t": 0.379541, "s": 0.700346, "o2": 0.109988, "o3": 0.0}, {"id": "x3d-obj-ea3407", "i": 5, "j": 10, "k": 4, "t": 0.62046, "s": 0.700346, "o2": 0.109988, "o3": -5e-06}, {"id": "x3d-obj-b435eb", "i": 10, "j": 11, "k": 5, "t": 0.428434, "s": 0.718706, "o2": 0.110261, "o3": -4e-06}, {"id": "x3d-obj-bd5222", "i": 11, "j": 10, "k": 22, "t": 0.428393, "s": 0.718706, "o2": -0.110647, "o3": -4e-06}, {"id": "x3d-obj-1d3d40", "i": 11, "j": 10, "k": 22, "t": 0.617241, "s": 0.718706, "o2": 0.109855, "o3": -8e-06}, {"id": "x3d-obj-f48a81", "i": 11, "j": 10, "k": 22, "t": 0.382339, "s": 0.718706, "o2": 0.110201, "o3": -5e-06}, {"id": "x3d-obj-83a631", "i": 11, "j": 12, "k": 22, "t": 0.428394, "s": 0.718708, "o2": -0.110648, "o3": -5e-06}, {"id": "x3d-obj-cae138", "i": 11, "j": 12, "k": 22, "t": 0.571568, "s": 0.718708, "o2": -0.110262, "o3": -7e-06}, {"id": "x3d-obj-855e5a", "i": 12, "j": 11, "k": 3, "t": 0.61766, "s": 0.718708, "o2": -0.1102, "o3": -7e-06}, {"id": "x3d-obj-ea8f0f", "i": 12, "j": 11, "k": 3, "t": 0.382757, "s": 0.718708, "o2": -0.109855, "o3": -1e-05}, {"id": "x3d-obj-983bcc", "i": 3, "j": 12, "k": 4, "t": 0.427163, "s": 0.700346, "o2": -0.110012, "o3": 4e-06}, {"id": "x3d-obj-1498d3", "i": 3, "j": 12, "k": 4, "t": 0.572835, "s": 0.700346, "o2": -0.110013, "o3": 1e-06}, {"id": "x3d-obj-2abbfc", "i": 3, "j": 12, "k": 4, "t": 0.37954, "s": 0.700346, "o2": 0.109988, "o3": 1e-06}, {"id": "x3d-obj-22ba77", "i": 3, "j": 12, "k": 4, "t": 0.620459, "s": 0.700346, "o2": 0.109987, "o3": -4e-06}, {"id": "x3d-obj-9716cc", "i": 12, "j": 13, "k": 11, "t": 0.42661, "s": 0.699351, "o2": -0.109969, "o3": -3.6e-05}, {"id": "x3d-obj-7fd7ea", "i": 13, "j": 12, "k": 23, "t": 0.426598, "s": 0.699351, "o2": -0.10959, "o3": 5e-05}, {"id": "x3d-obj-6d73cc", "i": 12, "j": 13, "k": 11, "t": 0.379355, "s": 0.699351, "o2": 0.110441, "o3": -3.7e-05}, {"id": "x3d-obj-217e77", "i": 13, "j": 12, "k": 23, "t": 0.37936, "s": 0.699351, "o2": 0.109906, "o3": 4.9e-05}, {"id": "x3d-obj-5a10c7", "i": 0, "j": 13, "k": 14, "t": 0.430315, "s": 0.737687, "o2": -0.109567, "o3": 5.4e-05}, {"id": "x3d-obj-5c6630", "i": 0, "j": 13, "k": 14, "t": 0.569489, "s": 0.737687, "o2": -0.110243, "o3": 5.9e-05}, {"id": "x3d-obj-707fcb", "i": 0, "j": 13, "k": 14, "t": 0.386071, "s": 0.737687, "o2": 0.110098, "o3": 5.3e-05}, {"id": "x3d-obj-e3831c", "i": 13, "j": 0, "k": 23, "t": 0.386449, "s": 0.737687, "o2": 0.109831, "o3": -6e-05}, {"id": "x3d-obj-40f726", "i": 0, "j": 14, "k": 13, "t": 0.469963, "s": 0.923832, "o2": -0.00026, "o3": -3.4e-05}, {"id": "x3d-obj-662eee", "i": 14, "j": 0, "k": 13, "t": 0.351738, "s": 0.923832, "o2": 0.00022, "o3": 3.3e-05}, {"id": "x3d-obj-38e3c7", "i": 15, "j": 1, "k": 2, "t": 0.530038, "s": 0.923838, "o2": -0.000251, "o3": 3e-05}, {"id": "x3d-obj-fcaf5b", "i": 15, "j": 1, "k": 2, "t": 0.351737, "s": 0.923838, "o2": 0.000228, "o3": 2.8e-05}, {"id": "x3d-obj-3daa37", "i": 2, "j": 16, "k": 1, "t": 0.46914, "s": 0.922988, "o2": 0.000195, "o3": 7.6e-05}, {"id": "x3d-obj-ad7198", "i": 16, "j": 2, "k": 1, "t": 0.351799, "s": 0.922988, "o2": -0.000466, "o3": -7.7e-05}, {"id": "x3d-obj-5c05c1", "i": 4, "j": 17, "k": 5, "t": 0.46951, "s": 0.922025, "o2": 2e-06, "o3": 1e-06}, {"id": "x3d-obj-7c9222", "i": 4, "j": 17, "k": 5, "t": 0.648383, "s": 0.922025, "o2": 2e-06, "o3": 1e-06}, {"id": "x3d-obj-785d43", "i": 18, "j": 6, "k": 7, "t": 0.530864, "s": 0.922986, "o2": 0.000197, "o3": -7.8e-05}, {"id": "x3d-obj-8a9863", "i": 18, "j": 6, "k": 7, "t": 0.351804, "s": 0.922986, "o2": -0.000463, "o3": -7.8e-05}, {"id": "x3d-obj-ec4d4f", "i": 19, "j": 7, "k": 6, "t": 0.530039, "s": 0.923837, "o2": -0.000261, "o3": 3.1e-05}, {"id": "x3d-obj-3a0490", "i": 7, "j": 19, "k": 6, "t": 0.648261, "s": 0.923837, "o2": 0.000218, "o3": -2.9e-05}, {"id": "x3d-obj-27f532", "i": 20, "j": 8, "k": 9, "t": 0.530035, "s": 0.923835, "o2": -0.000251, "o3": 3.5e-05}, {"id": "x3d-obj-fb3040", "i": 8, "j": 20, "k": 9, "t": 0.648265, "s": 0.923835, "o2": 0.000229, "o3": -3.4e-05}, {"id": "x3d-obj-6ce552", "i": 21, "j": 9, "k": 8, "t": 0.530858, "s": 0.922984, "o2": 0.000191, "o3": -8.1e-05}, {"id": "x3d-obj-673677", "i": 9, "j": 21, "k": 8, "t": 0.648202, "s": 0.922984, "o2": -0.00047, "o3": 8.2e-05}, {"id": "x3d-obj-fcc282", "i": 22, "j": 11, "k": 12, "t": 0.53049, "s": 0.922024, "o2": 1e-06, "o3": -0.0}, {"id": "x3d-obj-bbbbae", "i": 22, "j": 11, "k": 12, "t": 0.351617, "s": 0.922024, "o2": 2e-06, "o3": 0.0}, {"id": "x3d-obj-b05866", "i": 23, "j": 13, "k": 0, "t": 0.530863, "s": 0.922983, "o2": 0.000193, "o3": -7.7e-05}, {"id": "x3d-obj-a2d58b", "i": 13, "j": 23, "k": 0, "t": 0.648197, "s": 0.922983, "o2": -0.000467, "o3": 7.8e-05}, {"id": "x3d-obj-959d2a", "i": 24, "j": 25, "k": 26, "t": 0.373463, "s": 0.843041, "o2": 0.110249, "o3": -0.000213}, {"id": "x3d-obj-4bc5e5", "i": 24, "j": 25, "k": 26, "t": 0.58496, "s": 0.843041, "o2": 0.10978, "o3": -0.000144}, {"id": "x3d-obj-8f69ed", "i": 24, "j": 25, "k": 26, "t": 0.373761, "s": 0.843041, "o2": -0.110173, "o3": -0.000173}, {"id": "x3d-obj-70cfb9", "i": 25, "j": 24, "k": 26, "t": 0.415053, "s": 0.843041, "o2": -0.109712, "o3": 0.000104}, {"id": "x3d-obj-e82a74", "i": 25, "j": 26, "k": 24, "t": 0.407334, "s": 0.722638, "o2": -0.000197, "o3": 1e-05}, {"id": "x3d-obj-ba9f82", "i": 26, "j": 25, "k": 27, "t": 0.374673, "s": 0.722638, "o2": 0.000181, "o3": 9e-06}, {"id": "x3d-obj-a5ec4c", "i": 27, "j": 26, "k": 28, "t": 0.625326, "s": 0.722641, "o2": -0.000176, "o3": -0.0}, {"id": "x3d-obj-8fee37", "i": 27, "j": 26, "k": 28, "t": 0.407331, "s": 0.722641, "o2": -0.000189, "o3": 4e-06}, {"id": "x3d-obj-6a3734", "i": 28, "j": 27, "k": 26, "t": 0.584958, "s": 0.843023, "o2": 0.109782, "o3": -0.000138}, {"id": "x3d-obj-466ae9", "i": 27, "j": 28, "k": 26, "t": 0.626535, "s": 0.843023, "o2": 0.110251, "o3": 0.000203}, {"id": "x3d-obj-e2abb9", "i": 27, "j": 28, "k": 26, "t": 0.415055, "s": 0.843023, "o2": -0.10971, "o3": 9.7e-05}, {"id": "x3d-obj-d17aba", "i": 27, "j": 28, "k": 26, "t": 0.626237, "s": 0.843023, "o2": -0.110171, "o3": 0.000163}, {"id": "x3d-obj-55914c", "i": 27, "j": 29, "k": 28, "t": 0.388377, "s": 0.670802, "o2": -0.000453, "o3": 0.0}, {"id": "x3d-obj-d254c7", "i": 27, "j": 29, "k": 28, "t": 0.611327, "s": 0.670802, "o2": -0.000416, "o3": 8e-06}, {"id": "x3d-obj-4d3df0", "i": 29, "j": 30, "k": 31, "t": 0.38969, "s": 0.755546, "o2": -0.11, "o3": 1.6e-05}, {"id": "x3d-obj-256bd2", "i": 30, "j": 29, "k": 32, "t": 0.38969, "s": 0.755546, "o2": -0.11, "o3": 1.5e-05}, {"id": "x3d-obj-0d7771", "i": 29, "j": 30, "k": 31, "t": 0.38969, "s": 0.755546, "o2": 0.11, "o3": -7e-06}, {"id": "x3d-obj-74f2eb", "i": 29, "j": 30, "k": 31, "t": 0.61031, "s": 0.755546, "o2": 0.11, "o3": -1.6e-05}, {"id": "x3d-obj-699493", "i": 30, "j": 25, "k": 32, "t": 0.611618, "s": 0.670797, "o2": -0.000458, "o3": -1e-06}, {"id": "x3d-obj-c99742", "i": 30, "j": 25, "k": 32, "t": 0.388671, "s": 0.670797, "o2": -0.00042, "o3": -8e-06}, {"id": "x3d-obj-682a51", "i": 31, "j": 29, "k": 30, "t": 0.529612, "s": 0.927707, "o2": 0.000253, "o3": -9e-06}, {"id": "x3d-obj-39bec2", "i": 29, "j": 31, "k": 30, "t": 0.647492, "s": 0.927707, "o2": -0.000369, "o3": 2e-05}, {"id": "x3d-obj-e9234b", "i": 30, "j": 32, "k": 29, "t": 0.470388, "s": 0.927707, "o2": 0.000254, "o3": 7e-06}, {"id": "x3d-obj-46e387", "i": 30, "j": 32, "k": 29, "t": 0.647492, "s": 0.927707, "o2": -0.000368, "o3": 1.7e-05}], "presets": [{"name": "Stacked (reactive)", "height": 3.2}, {"name": "C=C crossed (twist 90)", "height": 3.3, "twist": 90.0}, {"name": "Ring edge-on (fold 90)", "height": 3.6, "fold": 90.0}, {"name": "UMA reactant complex (rigid)", "height": 3.166, "offset_x": -0.12, "offset_y": -0.001, "twist": -0.006, "roll": 0.039, "fold": 1.465}, {"name": "UMA TS (rigid)", "height": 2.334, "offset_x": -0.085, "offset_y": 0.006, "twist": -0.086, "roll": -0.109, "fold": 15.234}, {"name": "UMA product (rigid)", "height": 1.901, "offset_x": -0.016, "offset_y": 0.001, "twist": 0.049, "roll": 0.012, "fold": 30.099}], "references": [{"key": "reactant_complex", "name": "UMA reactant complex", "model": "uma", "charge": 0, "spin": 1, "energy": -25003.726783393897, "positions": [[-3.638663, 0.712834, 0.014291], [-3.638593, -0.712842, 0.014734], [-2.469446, -1.400379, 0.005216], [-1.215825, -0.71348, -0.00238], [-0.000215, -1.393646, 0.004745], [1.215982, -0.713966, -0.002359], [2.468741, -1.402333, 0.004387], [3.635382, -0.71263, 0.009378], [3.635204, 0.712629, 0.009569], [2.468708, 1.402179, 0.004931], [1.216034, 0.713819, -0.002391], [-0.000215, 1.393656, 0.004758], [-1.21576, 0.713617, -0.002372], [-2.469477, 1.400393, 0.004688], [-4.581705, 1.243454, 0.016645], [-4.581678, -1.243491, 0.018069], [-2.465157, -2.484094, -0.000991], [0.001911, -2.478656, 0.012], [2.46402, -2.485212, 0.019407], [4.578637, -1.242191, 0.022442], [4.578423, 1.242371, 0.022438], [2.46386, 2.485084, 0.020862], [0.00178, 2.478636, 0.013333], [-2.465082, 2.484032, -0.002121], [1.736159, 2.225399, 3.227144], [1.294566, 1.122672, 3.203134], [2.102673, -0.001022, 3.220794], [1.294512, -1.124098, 3.201913], [1.735428, -2.227195, 3.225079], [-0.120356, -0.663147, 3.165644], [-0.120393, 0.661669, 3.167024], [-0.947873, -1.353552, 3.14362], [-0.948025, 1.352092, 3.145297]], "screen_distance": 3.168621456249171, "max_forming_distance": 3.248103618264345, "distance_imbalance": 0.0016682428498335788, "axis_angle": 0.059456923155468126, "plane_angle": 1.465649963843701, "approach_angle": 2.176583536081348, "min_intermolecular_distance": 3.2216155950761025}, {"key": "transition_state", "name": "UMA TS", "model": "uma", "charge": 0, "spin": 1, "energy": -25002.81397341463, "positions": [[-3.610031, 0.70389, -0.483989], [-3.609534, -0.70583, -0.485966], [-2.446224, -1.398631, -0.283536], [-1.231521, -0.704023, -0.104208], [0.000896, -1.348656, 0.208712], [1.23044, -0.704161, -0.104413], [2.447138, -1.399939, -0.273947], [3.607293, -0.704487, -0.473862], [3.607261, 0.70561, -0.475931], [2.447084, 1.401203, -0.275814], [1.231146, 0.705028, -0.104555], [0.000896, 1.348952, 0.208768], [-1.231857, 0.702859, -0.104305], [-2.446774, 1.396837, -0.281597], [-4.537496, 1.237827, -0.643696], [-4.536652, -1.23993, -0.647179], [-2.4442, -2.481917, -0.27263], [0.006051, -2.429221, 0.309515], [2.446934, -2.48213, -0.241967], [4.537892, -1.237364, -0.617115], [4.537672, 1.238381, -0.620506], [2.44761, 2.483279, -0.241441], [0.00642, 2.42938, 0.310685], [-2.444476, 2.480174, -0.271413], [1.720788, 2.227217, 2.885142], [1.279871, 1.135996, 2.702735], [2.075907, 0.00355, 2.80477], [1.277118, -1.126972, 2.706994], [1.714989, -2.219328, 2.890135], [-0.085492, -0.688299, 2.335189], [-0.084586, 0.700096, 2.331878], [-0.927226, -1.331037, 2.533296], [-0.924279, 1.346037, 2.526679]], "screen_distance": 2.335089928882499, "max_forming_distance": 2.228326336009788, "distance_imbalance": 0.006634209342040176, "axis_angle": 0.14282773112350133, "plane_angle": 15.234322796818722, "approach_angle": 2.3211758590110336, "min_intermolecular_distance": 2.221692126667748}, {"key": "product", "name": "UMA product", "model": "uma", "charge": 0, "spin": 1, "energy": -25004.900157046337, "positions": [[-3.329387, 0.692806, -1.355], [-3.328632, -0.693855, -1.35571], [-2.272894, -1.396603, -0.782046], [-1.221601, -0.697951, -0.219412], [-3.2e-05, -1.296864, 0.439333], [1.221325, -0.697965, -0.219873], [2.285899, -1.398459, -0.757163], [3.351551, -0.695042, -1.309175], [3.352983, 0.692413, -1.307301], [2.28836, 1.396872, -0.754433], [1.221998, 0.69743, -0.219189], [-3.2e-05, 1.297429, 0.438825], [-1.22166, 0.697922, -0.219684], [-2.273904, 1.396034, -0.781368], [-4.150983, 1.232582, -1.807534], [-4.149314, -1.234159, -1.809276], [-2.268213, -2.480207, -0.784477], [0.006068, -2.385338, 0.424591], [2.288516, -2.481758, -0.743508], [4.186988, -1.234662, -1.736378], [4.189722, 1.231191, -1.733003], [2.293484, 2.480122, -0.738685], [0.006256, 2.385918, 0.422716], [-2.270357, 2.479617, -0.782977], [1.67503, 2.226459, 2.868999], [1.250883, 1.141856, 2.636865], [1.92182, 0.002429, 3.035298], [1.253062, -1.137947, 2.636054], [1.679752, -2.221912, 2.866265], [-0.015897, -0.76474, 1.90132], [-0.016968, 0.766795, 1.901101], [-0.863194, -1.191716, 2.43727], [-0.865256, 1.193285, 2.43595]], "screen_distance": 1.9012817173724923, "max_forming_distance": 1.5558967216168915, "distance_imbalance": 0.00022724807998208973, "axis_angle": 0.0401993472165096, "plane_angle": 30.099326344322527, "approach_angle": 0.6433342211032536, "min_intermolecular_distance": 1.5556694735369094}, {"key": "separated", "name": "UMA separated reactants", "model": "uma", "charge": 0, "spin": 1, "energy": -25003.300601378214, "positions": null}]}</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("builder-data").textContent);
+  var ANT = D.anthracene.xyz, MA = D.anhydride.xyz, NA = ANT.length;
+  var SYMBOLS = D.anthracene.symbols.concat(D.anhydride.symbols);
+  var CONTROLS = [
+    {key: "distance", label: "distance", min: 0.5, max: 8, step: 0.01, value: 3.2},
+    {key: "offset_x", label: "offset x", min: -5, max: 5, step: 0.05, value: 0},
+    {key: "offset_y", label: "offset y", min: -5, max: 5, step: 0.05, value: 0},
+    {key: "twist", label: "twist", min: -180, max: 180, step: 1, value: 0},
+    {key: "roll", label: "roll", min: -90, max: 90, step: 1, value: 0},
+    {key: "fold", label: "fold", min: -180, max: 180, step: 1, value: 0}
+  ];
+  var state = {kind: "height"};
+  CONTROLS.forEach(function (c) { state[c.key] = c.value; });
+  // source: what the shown frames are, {kind: "job" | "result", id, name, model, charge, spin}
+  var view = {mode: "builder", positions: null, built: null, frames: [], frame: 0, model: null, source: null};
+  var job = null;     // the running or last optimization: {id, frames, source, request, startLabel, parentId}
+  var KCAL = 23.0605;  // kcal/mol per eV
+  var selected = new Set([D.termini[0], D.termini[1], D.alkene[0], D.alkene[1]]);
+
+  // --- linear algebra (row-major 3x3) ---
+  function mul(A, B) {
+    var C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++)
+      for (var k = 0; k < 3; k++) C[i][j] += A[i][k] * B[k][j];
+    return C;
+  }
+  function apply(R, v) {
+    return [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2],
+            R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2],
+            R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
+  }
+  function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+  function scale(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+  function mid(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; }
+  function norm(a) { return Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function unit(a) { var n = norm(a); return n > 1e-12 ? scale(a, 1 / n) : [0, 0, 0]; }
+  function acute(a, b) {   // as diels_alder.acute_angle: unsigned, 0-90 degrees
+    var c = Math.abs(dot(a, b)) / (norm(a) * norm(b));
+    return Math.acos(Math.min(1, Math.max(0, c))) * 180 / Math.PI;
+  }
+  function planeNormal(points) {   // as diels_alder.plane_normal: smallest-variance direction (Jacobi)
+    var c = [0, 0, 0];
+    points.forEach(function (p) { c = add(c, p); });
+    c = scale(c, 1 / points.length);
+    var A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    points.forEach(function (p) { var d = sub(p, c);
+      for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) A[i][j] += d[i] * d[j]; });
+    var V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    for (var sweep = 0; sweep < 50; sweep++) {
+      var off = Math.abs(A[0][1]) + Math.abs(A[0][2]) + Math.abs(A[1][2]);
+      if (off < 1e-14) break;
+      [[0, 1], [0, 2], [1, 2]].forEach(function (pq) {
+        var p = pq[0], q = pq[1];
+        if (Math.abs(A[p][q]) < 1e-18) return;
+        var theta = (A[q][q] - A[p][p]) / (2 * A[p][q]);
+        var t = (theta >= 0 ? 1 : -1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        var cs = 1 / Math.sqrt(t * t + 1), sn = t * cs;
+        for (var k = 0; k < 3; k++) {   // A <- J^T A J, V <- V J
+          var akp = A[k][p], akq = A[k][q];
+          A[k][p] = cs * akp - sn * akq; A[k][q] = sn * akp + cs * akq;
+        }
+        for (var k2 = 0; k2 < 3; k2++) {
+          var apk = A[p][k2], aqk = A[q][k2];
+          A[p][k2] = cs * apk - sn * aqk; A[q][k2] = sn * apk + cs * aqk;
+        }
+        for (var k3 = 0; k3 < 3; k3++) {
+          var vkp = V[k3][p], vkq = V[k3][q];
+          V[k3][p] = cs * vkp - sn * vkq; V[k3][q] = sn * vkp + cs * vkq;
+        }
+      });
+    }
+    var m = 0;
+    for (var i = 1; i < 3; i++) if (A[i][i] < A[m][m]) m = i;
+    return [V[0][m], V[1][m], V[2][m]];
+  }
+  var RAD = Math.PI / 180;
+  // build.placement_rotation: Rz(twist) Rx(roll) Ry(-fold)
+  function rotation(twist, roll, fold) {
+    var t = twist * RAD, r = roll * RAD, f = -fold * RAD;
+    var Rz = [[Math.cos(t), -Math.sin(t), 0], [Math.sin(t), Math.cos(t), 0], [0, 0, 1]];
+    var Rx = [[1, 0, 0], [0, Math.cos(r), -Math.sin(r)], [0, Math.sin(r), Math.cos(r)]];
+    var Ry = [[Math.cos(f), 0, Math.sin(f)], [0, 1, 0], [-Math.sin(f), 0, Math.cos(f)]];
+    return mul(Rz, mul(Rx, Ry));
+  }
+  function axisAngle(R) {  // rotation matrix -> x3dom "x y z angle"
+    var tr = R[0][0] + R[1][1] + R[2][2], w, x, y, z, s;
+    if (tr > 0) { s = Math.sqrt(tr + 1) * 2; w = s / 4; x = (R[2][1] - R[1][2]) / s; y = (R[0][2] - R[2][0]) / s; z = (R[1][0] - R[0][1]) / s; }
+    else if (R[0][0] > R[1][1] && R[0][0] > R[2][2]) { s = Math.sqrt(1 + R[0][0] - R[1][1] - R[2][2]) * 2; w = (R[2][1] - R[1][2]) / s; x = s / 4; y = (R[0][1] + R[1][0]) / s; z = (R[0][2] + R[2][0]) / s; }
+    else if (R[1][1] > R[2][2]) { s = Math.sqrt(1 + R[1][1] - R[0][0] - R[2][2]) * 2; w = (R[0][2] - R[2][0]) / s; x = (R[0][1] + R[1][0]) / s; y = s / 4; z = (R[1][2] + R[2][1]) / s; }
+    else { s = Math.sqrt(1 + R[2][2] - R[0][0] - R[1][1]) * 2; w = (R[1][0] - R[0][1]) / s; x = (R[0][2] + R[2][0]) / s; y = (R[1][2] + R[2][1]) / s; z = s / 4; }
+    var angle = 2 * Math.acos(Math.min(1, Math.max(-1, w))), k = Math.sqrt(Math.max(0, 1 - w * w));
+    return k < 1e-9 ? [1, 0, 0, 0] : [x / k, y / k, z / k, angle];
+  }
+  function alignY(d) {     // x3dom rotation taking the cylinder axis (0,1,0) onto unit vector d
+    var y = [0, 1, 0], axis = cross(y, d), s = norm(axis), c = dot(y, d);
+    if (s < 1e-9) return c > 0 ? [1, 0, 0, 0] : [1, 0, 0, Math.PI];
+    return [axis[0] / s, axis[1] / s, axis[2] / s, Math.atan2(s, c)];
+  }
+  function fmt(v, d) { return v.toFixed(d === undefined ? 3 : d); }
+  function vec(v) { return v.map(function (x) { return x.toFixed(5); }).join(" "); }
+
+  // --- the builder (mirrors build.build_pair) ---
+  function placeAt(R, position) { return MA.map(function (v) { return add(apply(R, v), position); }); }
+  function maxForming(P) {
+    var t = D.termini, a = D.alkene;
+    return Math.min(Math.max(norm(sub(P[t[0]], P[a[0]])), norm(sub(P[t[1]], P[a[1]]))),
+                    Math.max(norm(sub(P[t[0]], P[a[1]])), norm(sub(P[t[1]], P[a[0]]))));
+  }
+  function solveHeight(s, R) {
+    var ox = s.offset_x, oy = s.offset_y;
+    if (s.kind === "height") return s.distance;
+    if (s.kind === "centers") {
+      var sq = s.distance * s.distance - ox * ox - oy * oy;
+      if (sq <= 0) throw new Error("centers distance must exceed the in-plane offset");
+      return Math.sqrt(sq);
+    }
+    // max_forming: lowest height (grid 0-30 A, then bisection) where the longer forming distance reaches the request
+    var f = function (h) { return maxForming(ANT.concat(placeAt(R, [ox, oy, h]))) - s.distance; };
+    var prev = f(0), step = 0.05;
+    for (var h = step; h <= 30 + 1e-9; h += step) {
+      var cur = f(h);
+      if (prev < 0 && cur >= 0) {
+        var lo = h - step, hi = h;
+        for (var it = 0; it < 80; it++) { var m = (lo + hi) / 2; if (f(m) < 0) lo = m; else hi = m; }
+        return (lo + hi) / 2;
+      }
+      prev = cur;
+    }
+    throw new Error("no height at these offsets and angles gives that max forming distance");
+  }
+  function build(s) {
+    var R = rotation(s.twist, s.roll, s.fold), height = solveHeight(s, R);
+    var position = [s.offset_x, s.offset_y, height];
+    return {R: R, position: position, height: height, positions: ANT.concat(placeAt(R, position))};
+  }
+
+  // --- metrics of any shown geometry (as build.structure_metrics) ---
+  function metrics(P) {
+    var t = D.termini, a = D.alkene;
+    var options = [[a[0], a[1]], [a[1], a[0]]].map(function (partner) {
+      var d = [norm(sub(P[t[0]], P[partner[0]])), norm(sub(P[t[1]], P[partner[1]]))];
+      return {partner: partner, d: d, key: [Math.max(d[0], d[1]), d[0] + d[1]]};
+    });
+    options.sort(function (x, y) { return x.key[0] - y.key[0] || x.key[1] - y.key[1]; });
+    var best = options[0];
+    var ring = D.central_ring.map(function (i) { return P[i]; });
+    var centroid = scale(ring.reduce(add, [0, 0, 0]), 1 / ring.length);
+    var dieneNormal = planeNormal(ring), dienophileNormal = planeNormal(D.ring_carbons.map(function (i) { return P[i]; }));
+    var termMid = mid(P[t[0]], P[t[1]]), alkMid = mid(P[a[0]], P[a[1]]);
+    var contact = Infinity;
+    for (var i = 0; i < NA; i++) for (var j = NA; j < P.length; j++) contact = Math.min(contact, norm(sub(P[i], P[j])));
+    return {
+      pairs: [[t[0], best.partner[0]], [t[1], best.partner[1]]],
+      screen_distance: norm(sub(alkMid, centroid)),
+      max_forming_distance: Math.max(best.d[0], best.d[1]), forming_1: best.d[0], forming_2: best.d[1],
+      distance_imbalance: Math.abs(best.d[0] - best.d[1]),
+      axis_angle: acute(sub(P[t[1]], P[t[0]]), sub(P[a[1]], P[a[0]])),
+      plane_angle: acute(dieneNormal, dienophileNormal),
+      approach_angle: acute(dieneNormal, sub(alkMid, termMid)),
+      min_intermolecular_distance: contact
+    };
+  }
+
+  // --- the McUtils scene: rigid MA placement (builder) or per-atom geometry (optimization frames) ---
+  var placement = document.getElementById("anhydride-placement");
+  var original = {};      // node id -> attributes as rendered, restored when returning to the builder
+  function node(id) { return document.getElementById(id); }
+  function remember(id, attrs) {
+    if (original[id]) return;
+    var e = node(id + "-transform"), c = node(id);
+    if (!e) return;
+    original[id] = {translation: e.getAttribute("translation"), rotation: e.getAttribute("rotation"),
+                    height: c && attrs ? c.getAttribute("height") : null};
+  }
+  D.spheres.forEach(function (s) { remember(s.id, false); });
+  D.cylinders.forEach(function (c) { remember(c.id, true); });
+  var perAtom = false;
+  function showPerAtom(P) {
+    placement.setAttribute("translation", "0 0 0");
+    placement.setAttribute("rotation", "1 0 0 0");
+    D.spheres.forEach(function (s) { var e = node(s.id + "-transform"); if (e) e.setAttribute("translation", vec(P[s.atom])); });
+    D.cylinders.forEach(function (c) {
+      var pi = P[c.i], pj = P[c.j], bond = sub(pj, pi), length = norm(bond), e1 = unit(bond);
+      var helper = c.k >= 0 ? sub(P[c.k], pi) : (Math.abs(e1[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
+      var e2 = unit(sub(helper, scale(e1, dot(helper, e1)))), e3 = cross(e1, e2);
+      var centre = add(add(pi, scale(bond, c.t)), add(scale(e2, c.o2), scale(e3, c.o3)));
+      var e = node(c.id + "-transform"), cyl = node(c.id);
+      if (!e) return;
+      e.setAttribute("translation", vec(centre));
+      e.setAttribute("rotation", vec(alignY(e1)));
+      if (cyl) cyl.setAttribute("height", (c.s * length).toFixed(5));
+    });
+    perAtom = true;
+  }
+  function showRigid(built) {
+    if (perAtom) {
+      Object.keys(original).forEach(function (id) {
+        var o = original[id], e = node(id + "-transform"), c = node(id);
+        e.setAttribute("translation", o.translation);
+        if (o.rotation !== null) e.setAttribute("rotation", o.rotation);
+        if (o.height !== null && c) c.setAttribute("height", o.height);
+      });
+      perAtom = false;
+    }
+    placement.setAttribute("rotation", vec(axisAngle(built.R)));
+    placement.setAttribute("translation", vec(built.position));
+  }
+  function highlight() {
+    D.spheres.forEach(function (s) {
+      var m = node(s.id + "-appearance-material");
+      if (m) m.setAttribute("emissiveColor", selected.has(s.atom) ? "0.55 0.38 0" : "0 0 0");
+    });
+    document.getElementById("opt-atoms").value =
+      Array.from(selected).sort(function (a, b) { return a - b; }).map(function (i) { return i + 1; }).join(", ");
+  }
+  window.pickAtom = function (atom) {
+    if (selected.has(atom)) selected.delete(atom); else selected.add(atom);
+    highlight();
+  };
+
+  // --- page state ---
+  var LABELS = {
+    screen_distance: ["screen distance", "Å", "central-ring centroid to C=C midpoint"],
+    max_forming_distance: ["max forming", "Å", "longer forming C···C"],
+    forming_1: ["forming d₁", "Å", "C9-side C···C"],
+    forming_2: ["forming d₂", "Å", "C10-side C···C"],
+    distance_imbalance: ["imbalance |d₁−d₂|", "Å", ""],
+    axis_angle: ["axis angle", "°", "C9-C10 vs C=C"],
+    plane_angle: ["plane angle", "°", "central ring vs MA ring carbons"],
+    approach_angle: ["approach angle", "°", "ring normal vs termini-midpoint to C=C"],
+    min_intermolecular_distance: ["closest contact", "Å", "any anthracene-MA atom pair"]
+  };
+  var METRIC_KEYS = ["screen_distance", "max_forming_distance", "forming_1", "forming_2", "distance_imbalance",
+                     "axis_angle", "plane_angle", "approach_angle", "min_intermolecular_distance"];
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+      return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; });
+  }
+  function signed(v, d) { return (v < 0 ? "−" : "+") + Math.abs(v).toFixed(d); }
+  function comparable(a, b) { return !!(a && b) && a.model === b.model && a.charge === b.charge && a.spin === b.spin; }
+  function shownEnergy() {   // the shown frame's model energy (restraint removed) with its model, charge and spin
+    if (view.mode !== "frames" || !view.source) return null;
+    var f = view.frames[view.frame];
+    if (f.energy === null || f.energy === undefined) return null;
+    return {energy: f.energy - (f.restraint_energy || 0), model: view.source.model, charge: view.source.charge,
+            spin: view.source.spin};
+  }
+  // Forming C...C pairs: a line, or a bond (cylinder as McUtils draws them) per pair, by the chosen style.
+  function updateForming(P, m) {
+    var style = node("forming-style").value, cutoff = parseFloat(node("forming-cutoff").value), line = [];
+    m.pairs.forEach(function (pair, k) {
+      var a = P[pair[0]], b = P[pair[1]], d = norm(sub(b, a));
+      var bond = style === "bond" || (style === "auto" && d < cutoff);
+      var asLine = style === "line" || (style === "auto" && !bond);
+      line.push(a, asLine ? b : a);          // a zero-length segment hides the line
+      var sw = node("forming-bond-switch-" + k), t = node("forming-bond-" + k);
+      if (!sw || !t) return;
+      sw.setAttribute("whichChoice", bond ? "0" : "-1");
+      if (bond) {
+        var r = t.getAttribute("scale").split(/\s+/)[0];
+        t.setAttribute("translation", vec(mid(a, b)));
+        t.setAttribute("rotation", vec(alignY(unit(sub(b, a)))));
+        t.setAttribute("scale", r + " " + d.toFixed(5) + " " + r);
+      }
+    });
+    node("forming-coords").setAttribute("point", line.map(vec).join(" "));
+    view.formingBonds = m.pairs.map(function (pair) {
+      var d = norm(sub(P[pair[1]], P[pair[0]]));
+      return style === "bond" || (style === "auto" && d < cutoff);
+    });
+  }
+  function render() {
+    var P, rows = [], ref = referenceResult(), rm = ref && ref.metrics;
+    if (view.mode === "builder") {
+      try { view.built = build(state); } catch (err) {
+        document.getElementById("metrics").innerHTML = '<tr><td colspan="3">' + esc(err.message) + "</td></tr>"; return;
+      }
+      P = view.built.positions;
+      showRigid(view.built);
+    } else {
+      P = view.frames[view.frame].positions;
+      showPerAtom(P);
+    }
+    view.positions = P;
+    var m = metrics(P);
+    updateForming(P, m);
+    rows.push('<tr><th></th><th>shown</th><th title="shown minus the reference chosen under Saved results">' +
+              (ref ? "Δ vs " + esc(ref.name) : "") + "</th></tr>");
+    if (view.mode === "builder") rows.push('<tr><td>height</td><td>' + fmt(view.built.height) + ' Å</td><td></td></tr>');
+    METRIC_KEYS.forEach(function (k) {
+      var L = LABELS[k], d = L[1] === "°" ? 1 : 3;
+      var delta = rm && rm[k] !== undefined ? signed(m[k] - rm[k], d) + " " + L[1] : "";
+      rows.push('<tr title="' + L[2] + '"><td>' + L[0] + '</td><td>' + fmt(m[k], d) + " " + L[1] + "</td><td>" + delta + "</td></tr>");
+    });
+    if (view.mode === "frames") {
+      var f = view.frames[view.frame], e = shownEnergy(), dE = "";
+      if (e && ref && ref.energy !== null && ref.energy !== undefined) {
+        dE = comparable(e, ref) ? signed(e.energy - ref.energy, 4) + " eV<br><small>" + signed((e.energy - ref.energy) * KCAL, 2) + " kcal/mol</small>"
+          : '<span title="different model, charge or spin than the reference: energies are not comparable">n/a</span>';
+      }
+      if (e) rows.push('<tr title="model energy (any restraint energy removed)"><td>energy</td><td>' + fmt(e.energy, 4) + ' eV</td><td>' + dE + "</td></tr>");
+      if (view.frames.length > 1 && e) {
+        var e0 = view.frames[0].energy - (view.frames[0].restraint_energy || 0);
+        rows.push('<tr><td>ΔE from first frame</td><td>' + signed(e.energy - e0, 4) + ' eV<br><small>' + signed((e.energy - e0) * KCAL, 2) + ' kcal/mol</small></td><td></td></tr>');
+      }
+      if (f.restraint_energy) rows.push('<tr><td>restraint energy</td><td>' + fmt(f.restraint_energy, 4) + ' eV</td><td></td></tr>');
+      if (f.fmax !== null && f.fmax !== undefined) rows.push('<tr><td>max force</td><td>' + fmt(f.fmax, 4) + ' eV/Å</td><td></td></tr>');
+      var shownF = shownAnalysis().forces;
+      if (shownF) {
+        var norms = shownF.map(norm), rms = Math.sqrt(norms.reduce(function (a, v) { return a + v * v; }, 0) / norms.length);
+        rows.push('<tr title="largest atomic force, any calculation on this geometry"><td>max |F|</td><td>' +
+                  fmt(Math.max.apply(null, norms), 4) + ' eV/Å<br><small>RMS ' + fmt(rms, 4) + '</small></td><td></td></tr>');
+      }
+    }
+    document.getElementById("metrics").innerHTML = rows.join("");
+    updateAnalysisDisplay();
+    var what = view.source && view.source.kind === "result" ? view.source.name : "optimization";
+    document.getElementById("mode-label").textContent = view.mode === "builder" ? "builder" :
+      what + " · frame " + view.frame + " / " + (view.frames.length - 1) + " (" + view.model + ")";
+    document.getElementById("python-call").textContent = view.mode === "builder" ? pythonCall(state) :
+      "# " + what + " (" + view.model + ", step " + view.frames[view.frame].step + "): use Download shown XYZ";
+    markShown();
+  }
+  function toBuilder() {
+    view.mode = "builder";
+    document.getElementById("opt-builder").disabled = true;
+    document.getElementById("download-path").disabled = true;
+    render();
+  }
+
+  // --- builder controls ---
+  var controls = document.getElementById("controls"), inputs = {};
+  CONTROLS.forEach(function (c) {
+    var row = document.createElement("div"); row.className = "control";
+    row.innerHTML = '<label for="r-' + c.key + '">' + c.label + '</label>' +
+      '<input type="range" id="r-' + c.key + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '" value="' + c.value + '">' +
+      '<input type="number" id="n-' + c.key + '" min="' + c.min + '" max="' + c.max + '" step="' + c.step + '" value="' + c.value + '">';
+    controls.appendChild(row);
+    var range = row.querySelector('input[type=range]'), number = row.querySelector('input[type=number]');
+    inputs[c.key] = {range: range, number: number};
+    range.addEventListener("input", function () {
+      number.value = range.value; state[c.key] = parseFloat(range.value); view.mode = "builder"; render(); });
+    number.addEventListener("change", function () {
+      var v = parseFloat(number.value); if (!isFinite(v)) return;
+      range.value = v; state[c.key] = v; view.mode = "builder"; render();
+    });
+  });
+  document.getElementById("kind").addEventListener("change", function (e) {
+    // switching the distance kind keeps the shown builder structure: the new distance is its measured value
+    if (view.built) {
+      var m = metrics(view.built.positions), kind = e.target.value;
+      state.distance = kind === "height" ? view.built.height : kind === "centers" ? m.screen_distance : m.max_forming_distance;
+    }
+    state.kind = e.target.value; syncInputs(); view.mode = "builder"; render();
+  });
+  function syncInputs() {
+    document.getElementById("kind").value = state.kind;
+    CONTROLS.forEach(function (c) {
+      var v = Math.round(state[c.key] / c.step) * c.step;
+      inputs[c.key].range.value = v; inputs[c.key].number.value = +v.toFixed(4);
+    });
+  }
+  D.presets.forEach(function (p) {
+    var b = document.createElement("button"); b.textContent = p.name;
+    b.addEventListener("click", function () {
+      state.kind = "height"; state.distance = p.height; state.offset_x = p.offset_x || 0; state.offset_y = p.offset_y || 0;
+      state.twist = p.twist || 0; state.roll = p.roll || 0; state.fold = p.fold || 0;
+      syncInputs(); view.mode = "builder"; render();
+    });
+    document.getElementById("presets").appendChild(b);
+  });
+  document.querySelectorAll("[data-view]").forEach(function (b) {
+    b.addEventListener("click", function () { document.getElementById(b.dataset.view).setAttribute("set_bind", "true"); });
+  });
+  document.getElementById("forming-style").addEventListener("change", function (e) {
+    document.getElementById("forming-switch").setAttribute("whichChoice", e.target.value === "off" ? "-1" : "0");
+    render();
+  });
+  document.getElementById("forming-cutoff").addEventListener("change", function () { render(); });
+  document.getElementById("show-axes").addEventListener("change", function (e) {
+    document.getElementById("axes-switch").setAttribute("whichChoice", e.target.checked ? "0" : "-1"); });
+  function pythonCall(s) {
+    return "from MartiniFuncs.chemistry.anthracene_ma.build import build_pair\n" +
+      "atoms, geometry = build_pair(distance=" + fmt(s.distance, 4) + ', distance_kind="' + s.kind + '",\n' +
+      "                             offset=(" + fmt(s.offset_x, 4) + ", " + fmt(s.offset_y, 4) + "), twist=" + fmt(s.twist, 2) +
+      ", roll=" + fmt(s.roll, 2) + ", fold=" + fmt(s.fold, 2) + ")";
+  }
+  (function () {   // reference table
+    var keys = ["screen_distance", "max_forming_distance", "distance_imbalance", "axis_angle", "plane_angle", "approach_angle"];
+    document.getElementById("references").innerHTML =
+      "<tr><th>structure</th>" + keys.map(function (k) { return "<th>" + LABELS[k][0] + "</th>"; }).join("") + "</tr>" +
+      D.references.filter(function (r) { return r.positions; }).map(function (r) {
+        return "<tr><td>" + r.name + "</td>" + keys.map(function (k) {
+          return "<td>" + fmt(r[k], LABELS[k][1] === "°" ? 1 : 2) + "</td>"; }).join("") + "</tr>";
+      }).join("");
+  })();
+
+  // --- export ---
+  function xyzBlock(P, comment) {
+    return [P.length, comment].concat(P.map(function (p, i) {
+      return SYMBOLS[i] + " " + p.map(function (v) { return v.toFixed(8); }).join(" "); })).join("\n") + "\n";
+  }
+  function shownComment() {
+    var m = metrics(view.positions), base = " screen_distance=" + fmt(m.screen_distance, 4) +
+      " max_forming_distance=" + fmt(m.max_forming_distance, 4) + " rows: anthracene 1-" + NA + ", MA " + (NA + 1) + "-" + SYMBOLS.length;
+    if (view.mode === "builder") {
+      var s = state;
+      return "anthracene+MA build_pair distance=" + fmt(s.distance, 4) + " distance_kind=" + s.kind +
+        " height=" + fmt(view.built.height, 4) + " offset_x=" + fmt(s.offset_x, 4) + " offset_y=" + fmt(s.offset_y, 4) +
+        " twist=" + fmt(s.twist, 2) + " roll=" + fmt(s.roll, 2) + " fold=" + fmt(s.fold, 2) + base;
+    }
+    var f = view.frames[view.frame];
+    var name = view.source && view.source.kind === "result" ? ' result="' + view.source.name.replace(/"/g, "'") + '"' : "";
+    return "anthracene+MA optimized model=" + view.model + name + " step=" + f.step +
+      (f.energy === null || f.energy === undefined ? "" : " energy=" + fmt(f.energy, 6)) + base;
+  }
+  function download(name, text, type) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], {type: type || "chemical/x-xyz"}));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  window.builderState = function () {
+    return {state: JSON.parse(JSON.stringify(state)), mode: view.mode, positions: view.positions,
+            metrics: metrics(view.positions), xyz: xyzBlock(view.positions, shownComment()), frames: view.frames.length,
+            source: view.source ? view.source.id || view.source.kind : null, formingBonds: view.formingBonds,
+            metricsTable: document.getElementById("metrics").innerText};
+  };
+  function fileName(text) { return String(text).replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, ""); }
+  window.setBuilder = function (params) { Object.assign(state, params); syncInputs(); view.mode = "builder"; render(); };
+  document.getElementById("download-xyz").addEventListener("click", function () {
+    var name = view.mode === "builder" ? "anthracene_ma_" + state.kind + "_" + fmt(state.distance, 2) + "_tw" + Math.round(state.twist) +
+      "_ro" + Math.round(state.roll) + "_fo" + Math.round(state.fold) + ".xyz" :
+      "anthracene_ma_" + fileName(view.source && view.source.kind === "result" ? view.source.name : view.model) +
+      "_step" + view.frames[view.frame].step + ".xyz";
+    download(name, xyzBlock(view.positions, shownComment()));
+  });
+  document.getElementById("download-path").addEventListener("click", function () {
+    var label = view.source && view.source.kind === "result" ? view.source.name : view.model;
+    download("anthracene_ma_" + fileName(label) + "_path.xyz", view.frames.map(function (f) {
+      return xyzBlock(f.positions, "step=" + f.step + " energy=" + fmt(f.energy, 6) + " fmax=" + fmt(f.fmax, 5) + " model=" + view.model);
+    }).join(""));
+  });
+  document.getElementById("copy-python").addEventListener("click", function () {
+    navigator.clipboard.writeText(document.getElementById("python-call").textContent); });
+
+  // --- optimizer (needs the server) ---
+  var el = function (id) { return document.getElementById(id); };
+  var poll = null;
+  function setStatus(text, kind) { var s = el("opt-status"); s.textContent = text; s.className = "status " + (kind || ""); }
+  function plot() {
+    var svg = el("opt-plot"), F = view.frames;
+    if (F.length < 2) { svg.innerHTML = ""; return; }
+    var E = F.map(function (f) { return f.energy; }), lo = Math.min.apply(null, E), hi = Math.max.apply(null, E);
+    var span = hi - lo || 1e-6, W = 360, H = 110, pad = 6;
+    var pts = E.map(function (e, i) {
+      return (pad + (W - 2 * pad) * i / (E.length - 1)).toFixed(1) + "," + (pad + (H - 2 * pad) * (hi - e) / span).toFixed(1); });
+    var x = pad + (W - 2 * pad) * view.frame / (E.length - 1);
+    svg.innerHTML = '<polyline fill="none" stroke="#c4561b" stroke-width="1.6" points="' + pts.join(" ") + '"/>' +
+      '<line x1="' + x + '" x2="' + x + '" y1="0" y2="' + H + '" stroke="#5d6677" stroke-dasharray="3 3"/>' +
+      '<text x="' + (W - 4) + '" y="12" text-anchor="end" font-size="10" fill="#5d6677">ΔE range ' +
+      fmt((hi - lo) * 23.0605, 2) + ' kcal/mol</text>';
+  }
+  function showFrame(i) {
+    view.frame = i; el("opt-frame").value = i;
+    el("opt-frame-label").textContent = "frame " + i + " / " + (view.frames.length - 1);
+    view.mode = "frames"; el("opt-builder").disabled = false; render(); plot();
+  }
+  function showFrames(frames, source, index) {   // frames of a job or a saved result, with what they are
+    view.frames = frames; view.source = source; view.model = source.model;
+    el("opt-frame").max = frames.length - 1; el("opt-frame").disabled = frames.length < 2;
+    el("download-path").disabled = frames.length < 2;
+    showFrame(index === undefined ? frames.length - 1 : index);
+  }
+  el("opt-frame").addEventListener("input", function (e) { showFrame(parseInt(e.target.value, 10)); });
+  el("opt-builder").addEventListener("click", toBuilder);
+  el("opt-constraint").addEventListener("change", function () {
+    el("opt-k-row").style.display = el("opt-constraint").value === "restrain_distances" ? "" : "none"; });
+  el("opt-k-row").style.display = "none";
+  el("opt-atoms").addEventListener("change", function () {
+    selected = new Set(el("opt-atoms").value.split(/[\s,;]+/).map(function (x) { return parseInt(x, 10) - 1; })
+      .filter(function (i) { return i >= 0 && i < SYMBOLS.length; }));
+    highlight();
+  });
+  function request() {
+    var m = metrics(view.positions), mode = el("opt-constraint").value;
+    var constraint = {mode: mode};
+    if (mode === "fix_distances" || mode === "restrain_distances") {
+      constraint.pairs = m.pairs;     // targets: the start distances (fix_distances records them; the engine keeps them)
+      constraint.targets = m.pairs.map(function (p) { return norm(sub(view.positions[p[0]], view.positions[p[1]])); });
+    }
+    if (mode === "restrain_distances") constraint.k = parseFloat(el("opt-k").value);
+    if (mode === "fix_atoms") constraint.atoms = Array.from(selected);
+    return {model: el("opt-model").value, symbols: SYMBOLS, positions: view.positions, constraint: constraint,
+            optimizer: el("opt-optimizer").value, fmax: parseFloat(el("opt-fmax").value),
+            steps: parseInt(el("opt-steps").value, 10), charge: parseInt(el("opt-charge").value, 10),
+            spin: parseInt(el("opt-spin").value, 10), sella_hessian: el("opt-sella-hessian").value,
+            sella_hessian_every: parseInt(el("opt-sella-every").value, 10), hessian_method: el("hessian-method").value};
+  }
+  function sellaRows() {
+    var sella = el("opt-optimizer").value.indexOf("sella") === 0;
+    el("opt-sella-row").style.display = sella ? "" : "none";
+    el("opt-sella-every-row").style.display = sella && el("opt-sella-hessian").value === "every" ? "" : "none";
+  }
+  el("opt-optimizer").addEventListener("change", sellaRows);
+  el("opt-sella-hessian").addEventListener("change", sellaRows);
+  sellaRows();
+  function running(on) {
+    el("opt-run").disabled = on; el("opt-cancel").disabled = !on;
+  }
+  function startLabel() {
+    if (view.mode === "builder") {
+      return "builder: " + state.kind + " " + fmt(state.distance, 3) + " Å, offset (" + fmt(state.offset_x, 2) + ", " +
+        fmt(state.offset_y, 2) + "), twist " + fmt(state.twist, 1) + ", roll " + fmt(state.roll, 1) + ", fold " + fmt(state.fold, 1);
+    }
+    return (view.source && view.source.kind === "result" ? view.source.name : "unsaved optimization") + ", frame " + view.frame;
+  }
+  el("opt-run").addEventListener("click", function () {
+    var body = request();
+    var pending = {frames: [], request: body, startLabel: startLabel(),
+                   parentId: view.mode === "frames" && view.source && view.source.kind === "result" ? view.source.id : null,
+                   source: {kind: "job", model: body.model, charge: body.charge, spin: body.spin}};
+    running(true); setStatus("submitting…");
+    fetch("optimize", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; }); })
+      .then(function (j) {
+        pending.id = j.job; pending.source.id = "job:" + j.job; job = pending;
+        poll = setInterval(pollJob, 400);
+      })
+      .catch(function (err) { running(false); setStatus(err.message, "bad"); });
+  });
+  el("opt-cancel").addEventListener("click", function () {
+    if (job) fetch("jobs/" + job.id + "/cancel", {method: "POST", body: "{}"});
+  });
+  function pollJob() {
+    var current = job;
+    fetch("jobs/" + current.id + "?since=" + current.frames.length).then(function (r) { return r.json(); }).then(function (j) {
+      var watching = view.frames === current.frames;
+      var follow = (current.frames.length === 0 && j.frames.length > 0) ||
+        (watching && view.mode === "frames" && view.frame === current.frames.length - 1);
+      Array.prototype.push.apply(current.frames, j.frames);
+      if (follow) showFrames(current.frames, current.source);
+      else if (watching && current.frames.length) { el("opt-frame").max = current.frames.length - 1; el("opt-frame").disabled = false; plot(); }
+      var last = current.frames[current.frames.length - 1];
+      var info = last ? " · step " + last.step + ", max force " + fmt(last.fmax, 3) + " eV/Å" : "";
+      var done = ["converged", "not_converged", "cancelled", "error"].indexOf(j.status) >= 0;
+      setStatus(j.message + info, done ? (j.status === "converged" ? "good" : j.status === "error" ? "bad" : "") : "");
+      if (done) {
+        clearInterval(poll); poll = null; running(false);
+        if (j.status !== "error" && current.frames.length) {
+          var result = resultFromJob(current, j.status);
+          saveResult(result);
+          if (view.frames === current.frames) { view.source = sourceOf(result); render(); }
+          setStatus(j.message + info + " · saved as “" + result.name + "”", j.status === "converged" ? "good" : "");
+        }
+      }
+    }).catch(function (err) { setStatus("lost contact with the server: " + err.message, "bad"); });
+  }
+  fetch("models").then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (models) {
+    var select = el("opt-model"), any = false;
+    Object.keys(models).forEach(function (name) {
+      var m = models[name], o = document.createElement("option");
+      o.value = name; o.textContent = m.label + (m.available ? "" : " (unavailable)");
+      o.disabled = !m.available; o.title = m.reason || ""; select.appendChild(o);
+      if (m.available && !any) { select.value = name; any = true; }
+    });
+    el("opt-offline").style.display = "none";
+    if (!any) setStatus("no model available on the server", "bad");
+  }).catch(function () {
+    el("opt-controls").querySelectorAll("input, select, button").forEach(function (x) { x.disabled = true; });
+    ["calc-forces", "calc-hessian", "hessian-method"].forEach(function (id) { el(id).disabled = true; });
+    el("analysis-status").textContent = "Calculations need the server; saved forces and modes still display.";
+  });
+
+  // --- forces and vibrations of the shown geometry ---
+  var anim = {on: false, raf: 0, start: 0, last: 0}, analysisJob = null;
+  function hideArrows(kind) {
+    for (var i = 0; i < SYMBOLS.length; i++) { var sw = node(kind + "-arrow-switch-" + i); if (sw) sw.setAttribute("whichChoice", "-1"); }
+  }
+  function setArrow(kind, i, origin, v) {
+    var sw = node(kind + "-arrow-switch-" + i), length = norm(v);
+    if (!sw) return;
+    if (length < 0.03) { sw.setAttribute("whichChoice", "-1"); return; }
+    var head = Math.min(0.3, 0.45 * length), shaft = length - head;
+    node(kind + "-arrow-" + i).setAttribute("translation", vec(origin));
+    node(kind + "-arrow-" + i).setAttribute("rotation", vec(alignY(unit(v))));
+    node(kind + "-arrow-" + i + "-shaft").setAttribute("translation", "0 " + (shaft / 2).toFixed(4) + " 0");
+    node(kind + "-arrow-" + i + "-shaft").setAttribute("scale", "0.045 " + Math.max(shaft, 1e-4).toFixed(4) + " 0.045");
+    node(kind + "-arrow-" + i + "-head").setAttribute("translation", "0 " + (shaft + head / 2).toFixed(4) + " 0");
+    node(kind + "-arrow-" + i + "-head").setAttribute("scale", "1 " + (head / 0.3).toFixed(4) + " 1");
+    sw.setAttribute("whichChoice", "0");
+  }
+  // What is known for the shown geometry: frame forces, or the shown saved result's own calculations.
+  function shownAnalysis() {
+    if (view.mode !== "frames" || !view.source || !view.frames.length) return {};
+    var f = view.frames[view.frame], out = {};
+    var r = view.source.kind === "result" ? findResult(view.source.id) : null;
+    if (r && r.analysis && view.frame === view.frames.length - 1) {
+      out.vib = r.analysis.vib || null;
+      if (r.analysis.forces) out.forces = r.analysis.forces.forces;
+    }
+    if (!out.forces && f.forces) out.forces = f.forces;
+    out.result = r;
+    return out;
+  }
+  function vibLabel(f) { return f < 0 ? fmt(-f, 1) + "i cm⁻¹" : fmt(f, 1) + " cm⁻¹"; }
+  var vibShown = null;     // the vib object the mode list was built for
+  function updateAnalysisDisplay() {
+    var a = shownAnalysis(), P = view.positions;
+    // force arrows
+    if (a.forces && el("show-forces").checked) {
+      var big = Math.max.apply(null, a.forces.map(norm)) || 1;
+      var k = el("force-auto").checked ? 1.5 / big : parseFloat(el("force-scale").value) || 1;
+      a.forces.forEach(function (F, i) { setArrow("force", i, P[i], scale(F, k)); });
+      el("force-info").textContent = "Force arrows: " + fmt(k, 2) + " Å per eV/Å; largest " + fmt(big, 4) + " eV/Å.";
+    } else {
+      hideArrows("force");
+      el("force-info").textContent = a.forces ? "" : "No forces for the shown geometry: Calculate forces, or show an optimization frame.";
+    }
+    // modes
+    if (a.vib !== vibShown) {
+      vibShown = a.vib || null;
+      stopAnimation(true);
+      el("vib-box").hidden = !vibShown;
+      if (vibShown) {
+        var select = el("vib-mode"), first = -1;
+        select.innerHTML = "";
+        vibShown.frequencies.forEach(function (f, j) {
+          var o = document.createElement("option");
+          o.value = j; o.textContent = (j + 1) + ": " + vibLabel(f) + (f < 0 ? " (imaginary)" : "");
+          select.appendChild(o);
+          if (f < 0 && first < 0) first = j;
+        });
+        select.value = first >= 0 ? first : 0;
+      }
+    }
+    if (vibShown) drawMode(); else hideArrows("mode");
+  }
+  function currentMode() { return vibShown ? vibShown.modes[parseInt(el("vib-mode").value, 10) || 0] : null; }
+  function drawMode() {
+    var v = vibShown, j = parseInt(el("vib-mode").value, 10) || 0, amp = parseFloat(el("vib-amp").value), mode = v.modes[j];
+    el("vib-amp-label").textContent = amp.toFixed(2) + " Å";
+    if (el("vib-arrows").checked) {
+      mode.forEach(function (d, i) { setArrow("mode", i, view.positions[i], scale(d, 3 * amp)); });
+    } else hideArrows("mode");
+    var imaginary = v.frequencies.filter(function (f) { return f < 0; }).length;
+    var lines = ["<b>Mode " + (j + 1) + " of " + v.frequencies.length + "</b>: " + vibLabel(v.frequencies[j]) +
+                 " · μ " + fmt(v.reduced_masses[j], 2) + " amu · k " + fmt(v.force_constants[j], 3) + " mdyn/Å",
+                 imaginary + " imaginary · Hessian " + (v.method === "analytic" ? "analytic" : "finite differences") +
+                 (v.requested === "auto" ? " (auto)" : "") + " · " + esc(v.model) + (v.check !== null && v.check !== undefined ?
+                 " · FD check " + fmt(100 * v.check, 2) + "%" : "")];
+    if (v.note) lines.push('<span class="warn">' + esc(v.note) + "</span>");
+    if (v.fmax !== undefined && v.fmax > 0.05) lines.push('<span class="warn">max |F| ' + fmt(v.fmax, 3) +
+      " eV/Å: not a stationary point, so the frequencies are approximate (low modes most).</span>");
+    el("vib-info").innerHTML = lines.join("<br>");
+  }
+  function frameLoop(ts) {
+    if (!anim.on) return;
+    anim.raf = requestAnimationFrame(frameLoop);
+    if (ts - anim.last < 33) return;
+    anim.last = ts;
+    var mode = currentMode(), amp = parseFloat(el("vib-amp").value), P0 = view.positions;
+    if (!mode) return stopAnimation();
+    var w = amp * Math.sin(2 * Math.PI * (ts - anim.start) / 1400);
+    var P = P0.map(function (p, i) { return add(p, scale(mode[i], w)); });
+    showPerAtom(P);
+    updateForming(P, metrics(P));
+  }
+  function startAnimation() {
+    anim.on = true; anim.start = performance.now(); anim.last = 0;
+    el("vib-play").textContent = "Pause";
+    anim.raf = requestAnimationFrame(frameLoop);
+  }
+  function stopAnimation(quiet) {
+    var was = anim.on;
+    anim.on = false; cancelAnimationFrame(anim.raf);
+    el("vib-play").textContent = "Play";
+    if (was && !quiet) {      // back to the resting geometry
+      if (view.mode === "builder") showRigid(view.built); else showPerAtom(view.positions);
+      updateForming(view.positions, metrics(view.positions));
+    }
+  }
+  el("vib-play").addEventListener("click", function () { if (anim.on) stopAnimation(); else startAnimation(); });
+  el("vib-mode").addEventListener("change", function () { if (vibShown) drawMode(); });
+  el("vib-amp").addEventListener("input", function () { if (vibShown) drawMode(); });
+  el("vib-arrows").addEventListener("change", function () { if (vibShown) drawMode(); });
+  ["show-forces", "force-auto"].forEach(function (id) { el(id).addEventListener("change", updateAnalysisDisplay); });
+  el("force-scale").addEventListener("change", function () { el("force-auto").checked = false; updateAnalysisDisplay(); });
+
+  function analysisStatus(text, kind) { var s = el("analysis-status"); s.textContent = text; s.className = "status " + (kind || ""); }
+  function runAnalysis(task) {
+    if (analysisJob) return;
+    var r = view.mode === "frames" && view.source && view.source.kind === "result" ? findResult(view.source.id) : null;
+    var body = {model: el("opt-model").value, symbols: SYMBOLS, positions: view.positions,
+                charge: parseInt(el("opt-charge").value, 10), spin: parseInt(el("opt-spin").value, 10)};
+    if (task === "hessian") body.method = el("hessian-method").value;
+    var target = {task: task, body: body, label: startLabel(), parentId: r ? r.id : null,
+                  attach: r && !r.builtin && view.frame === view.frames.length - 1 && comparable(r, body) ? r : null,
+                  base: r ? r.name : view.mode === "builder" ? "builder pose" : "optimization frame " + view.frame};
+    analysisJob = target;
+    el("calc-forces").disabled = el("calc-hessian").disabled = true;
+    analysisStatus("submitting…");
+    send("POST", task, body).then(function (j) {
+      target.id = j.job;
+      var timer = setInterval(function () {
+        fetch("jobs/" + j.job + "?since=0").then(function (x) { return x.json(); }).then(function (state) {
+          var done = ["done", "cancelled", "error"].indexOf(state.status) >= 0;
+          analysisStatus(state.message, state.status === "error" ? "bad" : state.status === "done" ? "good" : "");
+          if (!done) return;
+          clearInterval(timer); finishAnalysis();
+          if (state.status === "done") storeAnalysis(target, state.result);
+        }).catch(function (err) { clearInterval(timer); finishAnalysis(); analysisStatus("lost contact with the server: " + err.message, "bad"); });
+      }, 500);
+    }).catch(function (err) { finishAnalysis(); analysisStatus(err.message, "bad"); });
+  }
+  function finishAnalysis() { analysisJob = null; el("calc-forces").disabled = el("calc-hessian").disabled = false; }
+  function storeAnalysis(t, res) {
+    var b = t.body, stamp = {model: b.model, charge: b.charge, spin: b.spin, computed: new Date().toISOString()};
+    var forces = Object.assign({energy: res.energy, forces: res.forces, fmax: res.fmax}, stamp);
+    var vib = t.task === "hessian" ? Object.assign({method: res.method, requested: res.requested, step: res.step,
+      check: res.check, note: res.note, energy: res.energy, fmax: res.fmax, frequencies: res.frequencies,
+      reduced_masses: res.reduced_masses, force_constants: res.force_constants, modes: res.modes, masses: res.masses,
+      hessian: res.hessian}, stamp) : null;
+    var r = t.attach;
+    if (r) {
+      r.analysis = r.analysis || {};
+      r.analysis.forces = forces;
+      if (vib) r.analysis.vib = vib;
+      saveResult(r); renderResults(); render();
+      analysisStatus(el("analysis-status").textContent + " · stored with “" + r.name + "”", "good");
+      return;
+    }
+    r = {id: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+         name: t.base + " · " + b.model + (vib ? " Hessian" : " forces"), created: stamp.computed,
+         model: b.model, charge: b.charge, spin: b.spin, status: "single point", steps: 0,
+         energy: res.energy, restraint_energy: 0, fmax: res.fmax, fmax_kind: "raw",
+         positions: b.positions, metrics: metrics(b.positions), start: t.label, parent: t.parentId, path: null,
+         analysis: {forces: forces, vib: vib}};
+    saveResult(r); showResult(r);
+    analysisStatus(el("analysis-status").textContent + " · saved as “" + r.name + "”", "good");
+  }
+  el("calc-forces").addEventListener("click", function () { runAnalysis("forces"); });
+  el("calc-hessian").addEventListener("click", function () { runAnalysis("hessian"); });
+
+  // --- saved results: the built-in UMA references plus every finished optimization ---
+  var RESULTS = [], refId = "ref:reactant_complex", store = {mode: "page", location: ""};
+  D.references.forEach(function (r) {
+    RESULTS.push({id: "ref:" + r.key, name: r.name, builtin: true, model: r.model, charge: r.charge, spin: r.spin,
+                  energy: r.energy, restraint_energy: 0, fmax: null, status: "reference", positions: r.positions,
+                  metrics: r.positions ? metrics(r.positions) : null,
+                  start: "UMA-s-1p2p1 hand-off structure" + (r.positions ? "" : " (energy of anthracene + MA, apart)")});
+  });
+  function findResult(id) {
+    for (var i = 0; i < RESULTS.length; i++) if (RESULTS[i].id === id) return RESULTS[i];
+    return null;
+  }
+  function referenceResult() { return findResult(refId); }
+  function sourceOf(r) { return {kind: "result", id: r.id, name: r.name, model: r.model, charge: r.charge, spin: r.spin}; }
+  var OPTIMIZER_LABELS = {BFGS: "BFGS", LBFGS: "LBFGS", FIRE: "FIRE", sella_min: "Sella min", sella_ts: "Sella TS"};
+  function constraintText(c) {
+    if (!c) return "";
+    var d = (c.targets || []).map(function (x) { return fmt(x, 2); }).join("/");
+    if (c.mode === "fix_distances") return "fixed C···C " + d + " Å";
+    if (c.mode === "restrain_distances") return "restrained C···C " + d + " Å (k " + c.k + ")";
+    if (c.mode === "fix_atoms") return "fixed atoms " + c.atoms.map(function (i) { return i + 1; }).join(",");
+    return "free";
+  }
+  function resultFromJob(run, status) {
+    var req = run.request, last = run.frames[run.frames.length - 1];
+    var mine = RESULTS.filter(function (r) { return !r.builtin; }).length;
+    var keep = el("results-path").checked;
+    return {
+      id: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: req.model + " " + OPTIMIZER_LABELS[req.optimizer] + ", " + constraintText(req.constraint) + " #" + (mine + 1),
+      created: new Date().toISOString(), job: run.id, model: req.model, charge: req.charge, spin: req.spin,
+      optimizer: req.optimizer, fmax_target: req.fmax, max_steps: req.steps, constraint: req.constraint,
+      sella_hessian: req.optimizer.indexOf("sella") === 0 ? req.sella_hessian : undefined,
+      sella_hessian_every: req.sella_hessian === "every" ? req.sella_hessian_every : undefined,
+      hessian_method: req.optimizer.indexOf("sella") === 0 && req.sella_hessian !== "sella" ? req.hessian_method : undefined,
+      status: status, converged: status === "converged", steps: last.step,
+      energy: last.energy - (last.restraint_energy || 0), restraint_energy: last.restraint_energy || 0,
+      fmax: last.fmax, fmax_kind: req.optimizer.indexOf("sella") === 0 ? "raw" : "constraint-projected",
+      positions: last.positions, metrics: metrics(last.positions), start: run.startLabel, parent: run.parentId,
+      path: keep ? run.frames.map(function (f) {
+        return {step: f.step, energy: f.energy, restraint_energy: f.restraint_energy || 0, fmax: f.fmax, positions: f.positions}; }) : null
+    };
+  }
+  function resultsMessage(text, kind) { var s = el("results-msg"); s.textContent = text; s.className = "status " + (kind || ""); }
+  function send(method, path, body) {
+    return fetch(path, {method: method, headers: {"Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined})
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; }); });
+  }
+  function saveResult(r) {
+    if (!findResult(r.id)) RESULTS.push(r);
+    renderResults();
+    if (store.mode !== "page") send("POST", "results", r).catch(function (err) {
+      resultsMessage("could not save “" + r.name + "” on the server: " + err.message + " (export to keep it)", "bad"); });
+  }
+  function deleteResult(r) {
+    RESULTS.splice(RESULTS.indexOf(r), 1);
+    if (refId === r.id) refId = "ref:reactant_complex";
+    renderResults(); render();
+    if (store.mode !== "page") send("DELETE", "results/" + encodeURIComponent(r.id)).catch(function (err) {
+      resultsMessage("could not delete on the server: " + err.message, "bad"); });
+  }
+  function showResult(r) {
+    if (!r || !r.positions) return;
+    var frames = r.path && r.path.length ? r.path : [{step: r.steps || 0, energy: r.energy === null ? null : r.energy + (r.restraint_energy || 0),
+                                                       restraint_energy: r.restraint_energy || 0, fmax: r.fmax, positions: r.positions}];
+    showFrames(frames, sourceOf(r));
+  }
+  function setValue(id, value) { if (value !== undefined && value !== null) el(id).value = value; }
+  function useSettings(r) {
+    var option = el("opt-model").querySelector('option[value="' + r.model + '"]');
+    if (option && !option.disabled) el("opt-model").value = r.model;
+    else resultsMessage("model " + r.model + " is not available on this server; the other settings were copied", "bad");
+    setValue("opt-optimizer", r.optimizer); setValue("opt-fmax", r.fmax_target); setValue("opt-steps", r.max_steps);
+    setValue("opt-sella-hessian", r.sella_hessian); setValue("opt-sella-every", r.sella_hessian_every);
+    setValue("hessian-method", r.hessian_method); sellaRows();
+    setValue("opt-charge", r.charge); setValue("opt-spin", r.spin);
+    if (r.constraint) {
+      setValue("opt-constraint", r.constraint.mode); setValue("opt-k", r.constraint.k);
+      el("opt-k-row").style.display = r.constraint.mode === "restrain_distances" ? "" : "none";
+      if (r.constraint.mode === "fix_atoms") { selected = new Set(r.constraint.atoms); highlight(); }
+    }
+  }
+  function energyCell(r, ref) {
+    if (r.energy === null || r.energy === undefined) return "—";
+    var absolute = ' title="E = ' + fmt(r.energy, 5) + ' eV"';
+    if (!ref || ref.energy === null || ref.energy === undefined) return "<span" + absolute + ">—</span>";
+    if (!comparable(r, ref)) return '<span title="different model, charge or spin than the reference: energies are not comparable">n/a</span>';
+    var d = r.energy - ref.energy;
+    return "<span" + absolute + ">" + signed(d * KCAL, 2) + "<br><small>" + signed(d, 4) + " eV</small></span>";
+  }
+  function renderResults() {
+    var ref = referenceResult();
+    var rows = ['<tr><th title="reference for ΔE and metric differences">ref</th><th>result</th>' +
+                '<th title="vs the reference">ΔE kcal/mol</th><th title="max forming C···C">d<sub>max</sub> Å</th><th></th></tr>'];
+    RESULTS.forEach(function (r) {
+      var detail = r.builtin ? r.start : [r.status ? r.status + (r.steps !== undefined ? ", " + r.steps + " steps" : "") : "",
+        r.optimizer && OPTIMIZER_LABELS[r.optimizer],
+        r.sella_hessian === "model" ? "model Hessian" : r.sella_hessian === "every" ? "model Hessian every " + r.sella_hessian_every : "",
+        constraintText(r.constraint), r.fmax !== null && r.fmax !== undefined ? "fmax " + fmt(r.fmax, 3) + " (" + (r.fmax_kind === "raw" ? "raw" : "projected") + ")" : "",
+        r.analysis && r.analysis.vib ? r.analysis.vib.frequencies.length + " modes, " +
+          r.analysis.vib.frequencies.filter(function (f) { return f < 0; }).length + " imaginary" :
+          r.analysis && r.analysis.forces ? "forces" : "",
+        r.parent ? "from " + ((findResult(r.parent) || {}).name || r.parent) : "", r.created ? localTime(r.created) : ""]
+        .filter(Boolean).join(" · ");
+      var model = r.model + " · q " + r.charge + ", 2S+1 " + r.spin;
+      rows.push('<tr data-id="' + esc(r.id) + '"><td><input type="radio" name="result-ref" value="' + esc(r.id) + '"' +
+        (r.id === refId ? " checked" : "") + '></td><td><span class="name"' + (r.builtin ? "" : ' contenteditable="true" spellcheck="false"') +
+        ">" + esc(r.name) + "</span><small>" + esc(model) + "</small><small>" + esc(detail) + "</small></td><td>" +
+        (r.id === refId ? "ref" : energyCell(r, ref)) + "</td><td>" +
+        (r.metrics ? fmt(r.metrics.max_forming_distance, 3) : "—") + '</td><td class="acts">' +
+        (r.positions ? '<button class="mini" data-act="show">Show</button>' : "") +
+        (r.builtin ? "" : '<button class="mini" data-act="settings" title="copy the model and settings to the Optimize panel">Settings</button>' +
+          '<button class="mini" data-act="delete" title="delete this result">✕</button>') + "</td></tr>");
+    });
+    el("results").innerHTML = rows.join("");
+    el("results-store").textContent = store.mode === "folder" ? "Results are saved on the server in " + store.location + "." :
+      store.mode === "server" ? "Results are kept in the server's memory until it stops: export them to keep them, or start the server with --results DIR." :
+      "Results are kept in this page only: export them to keep them.";
+    markShown();
+  }
+  function localTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
+  }
+  function markShown() {
+    var id = view.mode === "frames" && view.source ? view.source.id : null;
+    document.querySelectorAll("#results tr[data-id]").forEach(function (tr) { tr.classList.toggle("shown", tr.dataset.id === id); });
+  }
+  el("results").addEventListener("change", function (e) {
+    if (e.target.name === "result-ref") { refId = e.target.value; renderResults(); render(); }
+  });
+  el("results").addEventListener("click", function (e) {
+    var button = e.target.closest("button[data-act]");
+    if (!button) return;
+    var r = findResult(button.closest("tr").dataset.id);
+    if (!r) return;
+    if (button.dataset.act === "show") showResult(r);
+    else if (button.dataset.act === "settings") useSettings(r);
+    else if (button.dataset.act === "delete") {
+      if (button.dataset.armed) deleteResult(r);
+      else { button.dataset.armed = "1"; button.textContent = "delete?"; setTimeout(function () { button.textContent = "✕"; delete button.dataset.armed; }, 3000); }
+    }
+  });
+  el("results").addEventListener("keydown", function (e) {
+    if (e.target.classList.contains("name") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+  });
+  el("results").addEventListener("focusout", function (e) {
+    if (!e.target.classList.contains("name")) return;
+    var r = findResult(e.target.closest("tr").dataset.id), name = e.target.textContent.trim();
+    if (!r || r.builtin) return;
+    if (name && name !== r.name) {
+      r.name = name;
+      if (view.source && view.source.id === r.id) { view.source.name = name; render(); }
+      saveResult(r);
+    } else e.target.textContent = r.name;
+  });
+  el("results-export").addEventListener("click", function () {
+    var mine = RESULTS.filter(function (r) { return !r.builtin; });
+    download("anthracene_ma_results.json", JSON.stringify({format: "MartiniFuncs anthracene_ma results", version: 1,
+      exported: new Date().toISOString(), symbols: SYMBOLS, results: mine}), "application/json");
+    resultsMessage("exported " + mine.length + " result" + (mine.length === 1 ? "" : "s"));
+  });
+  el("results-import-button").addEventListener("click", function () { el("results-import").click(); });
+  function importResults(text) {
+    var data = JSON.parse(text), list = Array.isArray(data) ? data : data.results, added = 0, skipped = 0;
+    if (!Array.isArray(list)) throw new Error("no results in this file");
+    list.forEach(function (r) {
+      var ok = r && typeof r.id === "string" && !/^ref:/.test(r.id) && Array.isArray(r.positions) && r.positions.length === SYMBOLS.length;
+      if (!ok || findResult(r.id)) { skipped++; return; }
+      r.metrics = metrics(r.positions); r.builtin = false;
+      saveResult(r); added++;
+    });
+    return {added: added, skipped: skipped};
+  }
+  window.importResults = importResults;
+  el("results-import").addEventListener("change", function (e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    file.text().then(function (text) {
+      var n = importResults(text);
+      resultsMessage("imported " + n.added + " result" + (n.added === 1 ? "" : "s") + (n.skipped ? ", skipped " + n.skipped + " (already present or not this system)" : ""), "good");
+    }).catch(function (err) { resultsMessage("import failed: " + err.message, "bad"); });
+    e.target.value = "";
+  });
+  window.pageResults = function () {
+    return {ref: refId, store: store.mode, results: RESULTS.map(function (r) {
+      return {id: r.id, name: r.name, builtin: !!r.builtin, model: r.model, energy: r.energy, status: r.status,
+              max_forming_distance: r.metrics ? r.metrics.max_forming_distance : null, path: r.path ? r.path.length : 0}; })};
+  };
+  window.showResult = function (id) { showResult(findResult(id)); };
+  window.analysisState = function () {
+    var a = shownAnalysis();
+    var shown = function (kind) { var n = 0; for (var i = 0; i < SYMBOLS.length; i++) {
+      var sw = node(kind + "-arrow-switch-" + i); if (sw && sw.getAttribute("whichChoice") === "0") n++; } return n; };
+    return {forces: !!a.forces, modes: a.vib ? a.vib.frequencies.length : 0, animating: anim.on,
+            forceArrows: shown("force"), modeArrows: shown("mode"), busy: !!analysisJob,
+            status: el("analysis-status").textContent, vibInfo: el("vib-info").innerText};
+  };
+  window.setReference = function (id) { refId = id; renderResults(); render(); };
+  fetch("results").then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (j) {
+    store = {mode: j.persistent ? "folder" : "server", location: j.location || ""};
+    (j.results || []).forEach(function (r) { if (!findResult(r.id)) { r.metrics = metrics(r.positions); RESULTS.push(r); } });
+    renderResults();
+  }).catch(function () { renderResults(); });
+
+  highlight();
+  renderResults();
+  render();
+})();
+</script>
+</body>
+</html>
