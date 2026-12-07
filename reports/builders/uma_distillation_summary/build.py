@@ -20,6 +20,7 @@ NS_PER_DAY = 0.5 * 86400 / 1e6   # steps/s -> ns/day at 0.5 fs
 # 1-GPU size benchmark, System 1 at 1,360 atoms, steps/s: UMA (bench_fc226) and student (job 1253189, minimage)
 UMA_CPD_1GPU_SPS = 24.4
 STU_CPD_1GPU_SPS = 166.7
+STU_ANTMA_1GPU_SPS = 167.3   # System 2 student, same benchmark at 1,320 atoms (job 1397809, minimage)
 OUT = HERE.parents[1] / "uma_distillation_summary.html"
 ANTMA_DATA = Path("C:/Users/nicho/Documents/Vision_hpclib/anthracene_ma_production/ant40_ma40/ant40_ma40_npt1ns.data")
 
@@ -293,13 +294,13 @@ def antma_parts(path=HERE / "data/antma.json"):
         f"The 105 ps UMA run, which supplied training data, shows UMA's own run-to-run spread.")
     sv = float(np.mean(D["speed"]["student_1gpu"])); uv = D["speed"]["uma_8gpu"]
     p["ANTMA_SPEED"] = speed_fig([("UMA, 8 GPUs", uv, "--uma"), ("Student, 1 GPU", sv, "--stu")], 2 * np.ceil((max(sv, uv) + 0.6) / 2))
-    uma1 = UMA_CPD_1GPU_SPS * NS_PER_DAY
     p["ANTMA_SPEEDUP"] = f"{sv/uv:.1f}×"
-    p["ANTMA_SAMEGPU"] = f"{sv/uma1:.1f}×"
+    p["ANTMA_SAMEGPU"] = f"{STU_ANTMA_1GPU_SPS/UMA_CPD_1GPU_SPS:.1f}×"
     p["ANTMA_SPEED_CAP"] = (
         f"Production runs in LAMMPS on NVIDIA H200 GPUs (1,320 atoms); student: mean of its two runs. "
-        f"The student on 1 GPU is {sv/uv:.1f}× faster than UMA on 8. UMA on 1 GPU was benchmarked only on System 1 "
-        f"({uma1:.2f} ns/day at 1,360 atoms); against that, the student is about {sv/uma1:.1f}× faster on equal hardware.")
+        f"The student on 1 GPU is {sv/uv:.1f}× faster than UMA on 8. On equal hardware the gap is larger: in a size benchmark "
+        f"on 1 GPU, the student ran {STU_ANTMA_1GPU_SPS} steps/s; UMA on 1 GPU was benchmarked only on System 1 "
+        f"({UMA_CPD_1GPU_SPS} steps/s at 1,360 atoms), so the student is about {STU_ANTMA_1GPU_SPS/UMA_CPD_1GPU_SPS:.1f}× faster.")
     p["ANTMA_DATAFIG"] = data_fig([
         ("UMA, 25 kbar", "1 ns", [(1.0, "test")], "Test only: forces and pressure (201 snapshots), structure, density"),
         ("UMA, 25 kbar", "105 ps", [(1.0, "train")], "Training: 2,000 snapshots + 2,000 perturbed copies"),
