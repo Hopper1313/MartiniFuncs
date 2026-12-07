@@ -165,5 +165,88 @@ class InternalForceTests(unittest.TestCase):
         assert_allclose(applied, self.force.cartesian(coords / bohr), atol=1e-10)
 
 
+@unittest.skipUnless(HAS_CMCC, "cmcc-reactions / Psience not importable")
+class TransitionStateCheckTests(unittest.TestCase):
+    """Force-modified Hessian and the one-imaginary-mode / concerted-bond-formation test."""
+
+    @classmethod
+    def setUpClass(cls):
+        from MartiniFuncs.reactions.force_modified import InternalForce, pair_internal_coordinates
+        cls.ts = reference_structure("transition_state")
+        cls.specs = pair_internal_coordinates(cls.ts, role_labels=("ANT", "MA"))
+        forces = np.random.default_rng(8).normal(scale=0.1, size=(len(cls.ts), 3))
+        cls.force = InternalForce.from_cartesian(cls.specs, cls.ts.positions, forces)
+        cls.zero = cls.force.scaled(0.0)
+
+    def test_forming_bonds_are_the_shortest_intermolecular_distances(self):
+        from MartiniFuncs.reactions.force_modified import forming_bonds
+        bonds = forming_bonds(self.ts, role_labels=("ANT", "MA"))
+        self.assertEqual({tuple(sorted(b)) for b in bonds}, {(5, 6), (13, 20)})
+        for i, j in bonds:
+            self.assertLess(self.ts.get_distance(i, j), 2.3)
+
+    def test_hessian_is_the_derivative_of_model_plus_applied_force(self):
+        from MartiniFuncs.reactions.force_modified import force_modified_hessian
+        symbols = self.ts.get_chemical_symbols()
+        x = reference_structure("reactant_complex").positions
+        matrix, _ = force_modified_hessian(symbols, x, EMT(), self.force, step=1e-4)
+
+        def total(positions):
+            atoms = Atoms(symbols, positions=positions)
+            atoms.calc = EMT()
+            return (atoms.get_forces() + self.force.cartesian(positions)).ravel()
+
+        for k in range(0, x.size, 11):
+            shift = np.zeros(x.size)
+            shift[k] = 1e-4
+            column = -(total(x + shift.reshape(-1, 3)) - total(x - shift.reshape(-1, 3))) / 2e-4
+            assert_allclose(matrix[:, k], column, atol=2e-3 * np.abs(column).max())
+
+    def classify(self, pattern, extra_negative=False):
+        """check_transition_state with a constructed model Hessian whose softest mode is pattern."""
+        from unittest.mock import patch
+        from MartiniFuncs.optimize import engine
+        from MartiniFuncs.reactions.force_modified import check_transition_state
+        x, masses = self.ts.positions, self.ts.get_masses()
+        root = np.repeat(np.sqrt(masses), 3)
+        weighted = [(pattern * np.sqrt(masses)[:, None]).ravel()]
+        if extra_negative:
+            other = np.zeros_like(x)
+            other[0], other[1] = (1, 0, 0), (-1, 0, 0)
+            weighted.append((other * np.sqrt(masses)[:, None]).ravel())
+        basis, _ = np.linalg.qr(np.array(weighted).T)
+        h_weighted = 0.5 * np.eye(x.size)
+        for k in range(basis.shape[1]):
+            h_weighted -= (0.5 + 0.2 * (k + 1)) * np.outer(basis[:, k], basis[:, k])
+        model = h_weighted * np.outer(root, root)
+        with patch.object(engine, "hessian", return_value=(model, {"method": "test"})):
+            return check_transition_state(self.ts.get_chemical_symbols(), x, None, self.zero, ((6, 5), (13, 20)))
+
+    def bond_pattern(self, signs):
+        x = self.ts.positions
+        pattern = np.zeros_like(x)
+        for (i, j), sign in zip(((6, 5), (13, 20)), signs):
+            unit = (x[i] - x[j]) / np.linalg.norm(x[i] - x[j])
+            pattern[i] -= sign * unit
+            pattern[j] += sign * unit
+        return pattern
+
+    def test_concerted_single_imaginary_mode_is_valid(self):
+        check = self.classify(self.bond_pattern((1, 1)))
+        self.assertEqual(check.n_imaginary, 1)
+        self.assertTrue(check.valid)
+        self.assertEqual(np.sign(check.projections[0]), np.sign(check.projections[1]))
+
+    def test_opposite_bond_motion_is_not_valid(self):
+        check = self.classify(self.bond_pattern((1, -1)))
+        self.assertEqual(check.n_imaginary, 1)
+        self.assertFalse(check.valid)
+
+    def test_two_imaginary_modes_are_not_valid(self):
+        check = self.classify(self.bond_pattern((1, 1)), extra_negative=True)
+        self.assertEqual(check.n_imaginary, 2)
+        self.assertFalse(check.valid)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -58,6 +58,7 @@ from MartiniFuncs.structure.alignment import kabsch_rotation
 
 ENVIRONMENT_FORCES = "environment_forces"   # F_ext = F_MD - F_int, written by recompute.ForceDecomposition
 N_INTERMOLECULAR = 12                       # intermolecular distances in the coordinate set
+IMAGINARY_THRESHOLD = 50.0                  # cm^-1: frequencies below -threshold count as imaginary
 
 
 def _units():
@@ -145,6 +146,16 @@ def pair_internal_coordinates(reference, *, role_labels, scale=1.3, n_intermolec
                        for i in first for j in second)
     specs += [(i, j) for _, i, j in distances[:n_intermolecular]]
     return [tuple(int(v) for v in spec) for spec in specs]
+
+
+def forming_bonds(reference, *, role_labels, count=2):
+    """The count shortest heavy-atom distances between the two members of the reference (TS: forming bonds)."""
+    symbols = np.asarray(reference.get_chemical_symbols())
+    roles = np.asarray(reference.arrays["pair_role"]).astype(str)
+    first, second = (np.flatnonzero((roles == label) & (symbols != "H")) for label in role_labels)
+    distances = sorted((float(np.linalg.norm(reference.positions[i] - reference.positions[j])), int(i), int(j))
+                       for i in first for j in second)
+    return tuple((i, j) for _, i, j in distances[:count])
 
 
 @functools.lru_cache(maxsize=None)
@@ -269,6 +280,77 @@ def _aligned(moving, target, masses):
     return (moving - mc) @ rotation + tc, rotation
 
 
+# ---- transition-state check --------------------------------------------------------------------------
+
+def applied_force_jacobian(force, positions, *, step=1e-4):
+    """d(B^T f_q)/dx (3N x 3N, eV/Angstrom^2) by central differences: sum_k f_k d2q_k/dx2."""
+    x = np.asarray(positions, dtype=float)
+    jacobian = np.empty((x.size, x.size))
+    for k in range(x.size):
+        shift = np.zeros(x.size)
+        shift[k] = step
+        plus, minus = force.cartesian(x + shift.reshape(-1, 3)), force.cartesian(x - shift.reshape(-1, 3))
+        jacobian[:, k] = (plus - minus).ravel() / (2 * step)
+    return 0.5 * (jacobian + jacobian.T)
+
+
+def force_modified_hessian(symbols, positions, calculator, force, *, charge=0, spin=1, method="finite_diff",
+                           analytic=None, step=0.005):
+    """(H, info): the Hessian of E - f_q.q (eV/Angstrom^2) = model Hessian - d(B^T f_q)/dx.
+
+    The model part is MartiniFuncs.optimize.engine.hessian (method
+    "finite_diff", "analytic" or "auto" with analytic, as there).
+    """
+    from MartiniFuncs.optimize.engine import hessian
+    model, info = hessian(list(symbols), np.asarray(positions, dtype=float), calculator=calculator, method=method,
+                          analytic=analytic, step=step, charge=charge, spin=spin)
+    return model - applied_force_jacobian(force, positions), info
+
+
+@dataclass(frozen=True)
+class TransitionStateCheck:
+    """Harmonic check of a force-modified TS.
+
+    frequencies: cm^-1 of the force-modified Hessian, imaginary as negative,
+    ascending, translations and rotations projected out (E - f_q.q is
+    invariant to rigid motions). n_imaginary counts frequencies below
+    -threshold. projections: the change of each forming bond along the
+    lowest mode (mode scaled so the largest atom moves 1 Angstrom). valid: one
+    imaginary mode, along which both forming bonds change with the same sign
+    (concerted formation), each by at least min_projection.
+    """
+    frequencies: np.ndarray
+    n_imaginary: int
+    forming_bonds: tuple
+    projections: tuple
+    threshold: float
+    valid: bool
+    hessian_method: str
+
+
+def check_transition_state(symbols, positions, calculator, force, forming, *, charge=0, spin=1,
+                           threshold=IMAGINARY_THRESHOLD, min_projection=0.05, hessian_method="finite_diff",
+                           analytic=None, step=0.005):
+    """TransitionStateCheck of a TS geometry (Angstrom) under force (an InternalForce)."""
+    from MartiniFuncs.optimize.engine import vibrations
+    positions = np.asarray(positions, dtype=float)
+    matrix, info = force_modified_hessian(symbols, positions, calculator, force, charge=charge, spin=spin,
+                                          method=hessian_method, analytic=analytic, step=step)
+    harmonic = vibrations(list(symbols), positions, matrix)
+    frequencies = np.asarray(harmonic["frequencies"], dtype=float)
+    mode = np.asarray(harmonic["modes"][0], dtype=float)
+    projections = []
+    for i, j in forming:
+        bond = positions[i] - positions[j]
+        projections.append(float((mode[i] - mode[j]) @ bond / np.linalg.norm(bond)))
+    n_imaginary = int(np.sum(frequencies < -threshold))
+    valid = (n_imaginary == 1 and frequencies[0] < -threshold and len(projections) > 0
+             and all(abs(p) >= min_projection for p in projections)
+             and len({float(np.sign(p)) for p in projections}) == 1)
+    return TransitionStateCheck(frequencies, n_imaginary, tuple(forming), tuple(projections), float(threshold),
+                                bool(valid), info["method"])
+
+
 # ---- result ------------------------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -288,6 +370,7 @@ class ForceModifiedResult:
 
     fmax_*: the largest per-atom total force (convergence check).
     force: the InternalForce applied; data: cmcc's ForceModifiedReactionData.
+    ts_check: TransitionStateCheck of the force-modified TS (None if not run).
     """
     reactant: Atoms
     transition_state: Atoms
@@ -298,6 +381,7 @@ class ForceModifiedResult:
     work: float
     force: InternalForce
     data: object
+    ts_check: TransitionStateCheck | None = None
 
     @property
     def barrier_plain(self):
@@ -323,7 +407,7 @@ class ForceModifiedResult:
 def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spin=1, scale_force=1.0,
                     specs=None, role_labels=None, tol=0.01, max_iterations=500, optimizer_method="bfgs",
                     profile_generator="ase-dimer", initial_ts_step=1, num_ts_steps=3, ts_opt_settings=None,
-                    **options):
+                    check_ts=True, ts_check_options=None, **options):
     """Steps 4-6 for one PairInput: cmcc ForceOptimizer.reoptimize_with_force under f_q.
 
     reference_ts: the TS as Atoms in the pair's atom order with pair_role
@@ -341,8 +425,12 @@ def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spi
     (0,2)/(1,3) (apply_constraints), no per-fragment projection
     (remove_orientation) and no pre-displacement along the force
     (initial_reactants_step). B^T f_q has no net force or torque, so
-    remove_transrot changes nothing and is off. Further options go to
-    reoptimize_with_force.
+    remove_transrot changes nothing and is off. check_ts runs
+    check_transition_state on the force-modified TS (a Hessian: 6N model
+    force calls by finite differences), with the reference's two shortest
+    intermolecular heavy-atom distances as the forming bonds unless
+    ts_check_options gives "forming"; other ts_check_options go to
+    check_transition_state. Further options go to reoptimize_with_force.
     """
     from cmcc_reactions.optimal_directions import ForceOptimizer
     bohr, hartree = _units()
@@ -390,7 +478,14 @@ def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spi
     work = force.work(r_atoms.positions, ts_atoms.positions)
     e_md, _ = evaluated(pair.atoms.positions)
     e_ref, _ = evaluated(reference_ts.positions)
-    return ForceModifiedResult(r_atoms, ts_atoms, e_r, e_ts, e_md, e_ref, work, force, data)
+    check = None
+    if check_ts:
+        check_options = dict(ts_check_options or {})
+        labels = role_labels or tuple(dict.fromkeys(np.asarray(reference_ts.arrays["pair_role"]).astype(str)))
+        forming = check_options.pop("forming", None) or forming_bonds(reference_ts, role_labels=labels)
+        check = check_transition_state(symbols, ts_atoms.positions, calculator, force, forming, charge=charge,
+                                       spin=spin, **check_options)
+    return ForceModifiedResult(r_atoms, ts_atoms, e_r, e_ts, e_md, e_ref, work, force, data, check)
 
 
 class ForceModifiedReaction:
@@ -408,7 +503,9 @@ class ForceModifiedReaction:
     Each output frame is the input frame with info: barrier_plain,
     barrier_under_force, barrier_md_geometry (eV; see ForceModifiedResult),
     energy_reactant_forced, energy_ts_forced, fmax_reactant_forced,
-    fmax_ts_forced (eV/Angstrom), work_under_force (eV),
+    fmax_ts_forced (eV/Angstrom), work_under_force (eV), ts_valid,
+    ts_n_imaginary, ts_lowest_frequency (cm^-1), ts_forming_bond_projections
+    (when the TS check runs, the default),
     generalized_force_norm, mapping_rmsd, and the per-coordinate generalized
     forces as info generalized_forces. The forced reactant and TS are extra
     structures (in the reference's atom order, with source_row = the input
@@ -442,6 +539,11 @@ class ForceModifiedReaction:
                          fmax_reactant_forced=result.fmax_reactant, fmax_ts_forced=result.fmax_transition_state,
                          generalized_force_norm=float(np.linalg.norm(result.force.generalized)),
                          generalized_forces=np.asarray(result.force.generalized), mapping_rmsd=pair.mapping_rmsd)
+        if result.ts_check is not None:
+            check = result.ts_check
+            out.info.update(ts_valid=check.valid, ts_n_imaginary=check.n_imaginary,
+                            ts_lowest_frequency=float(check.frequencies[0]),
+                            ts_forming_bond_projections=np.asarray(check.projections))
         extras = []
         for kind, atoms in (("reactant", result.reactant), ("transition_state", result.transition_state)):
             atoms = atoms.copy()
