@@ -1,0 +1,511 @@
+<meta charset="utf-8">
+<title>Distilling UMA for Shear MD</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column — what, why, how (diagram), what we did, results (one chart per claim), limits. UMA = ink, student = blue. */
+:root {
+  --bg: #f4f6f8; --panel: #ffffff; --ink: #17202b; --muted: #5a6676; --line: #d9dfe6; --soft: #eaeef2;
+  --uma: #3d4652;          /* teacher */
+  --stu: #2f5bd8;          /* student */
+  --stu-soft: #dfe7fb;
+  --uma-soft: #e6e9ee;
+  --cpd: #c46a12;          /* cyclopentadiene */
+  --tmi: #0f7f78;          /* tolylmaleimide */
+  --train: #7b4fc9;        /* training data */
+  --ant: #b0407a;          /* anthracene */
+  --man: #5d7f12;          /* maleic anhydride */
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141a; --panel: #161d26; --ink: #e5eaf0; --muted: #98a4b3; --line: #2a3441; --soft: #1d2631;
+    --uma: #c9d1db; --stu: #7f9dff; --stu-soft: #1f2b4d; --uma-soft: #232c37; --cpd: #f0a050; --tmi: #3fc2b8; --train: #b19cff; --ant: #ee7fb2; --man: #a9d35a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141a; --panel: #161d26; --ink: #e5eaf0; --muted: #98a4b3; --line: #2a3441; --soft: #1d2631;
+  --uma: #c9d1db; --stu: #7f9dff; --stu-soft: #1f2b4d; --uma-soft: #232c37; --cpd: #f0a050; --tmi: #3fc2b8; --train: #b19cff; --ant: #ee7fb2; --man: #a9d35a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15.5px; line-height: 1.6; }
+.wrap { max-width: 980px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 72px; display: grid; gap: 48px; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(30px, 4.6vw, 46px); line-height: 1.06; }
+h2 { font-size: 25px; line-height: 1.2; }
+h3 { font-size: 16.5px; line-height: 1.3; }
+p { margin: 0; max-width: 70ch; }
+a { color: var(--stu); }
+ul, ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; max-width: 72ch; }
+.mono { font-family: var(--font-mono); font-size: 0.86em; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.hero { display: grid; gap: 16px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 62ch; }
+section { display: grid; gap: 16px; }
+.head { display: grid; gap: 8px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.scroll { overflow-x: auto; }
+.cap { font-size: 13.5px; color: var(--muted); max-width: 80ch; }
+.take { font-family: var(--font-display); font-size: 17px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); }
+.key { display: inline-flex; align-items: center; gap: 7px; }
+.key i { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+.key i.dash { background: repeating-linear-gradient(90deg, var(--stu) 0 5px, transparent 5px 8px) !important; }
+.steps { counter-reset: s; list-style: none; padding: 0; display: grid; gap: 12px; max-width: none; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; align-items: start; }
+.steps li::before { content: counter(s); font-family: var(--font-mono); font-weight: 600; font-size: 13px; color: var(--stu);
+  border: 1.5px solid var(--stu); border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; }
+.steps b { font-family: var(--font-display); font-weight: 600; }
+.why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .why { grid-template-columns: minmax(0, 1fr); } }
+.why .panel { align-content: start; gap: 6px; }
+.why b { font-family: var(--font-display); font-size: 16px; }
+.why span { font-size: 14px; color: var(--muted); }
+svg text { font-family: var(--font-body); }
+svg .mono { font-family: var(--font-mono); }
+details.sec > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: end; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary .eyebrow, details.sec > summary h2 { grid-column: 1; }
+details.sec > summary::after { content: "\2212"; grid-column: 2; grid-row: 1 / span 2; align-self: center; font-family: var(--font-mono); font-size: 18px; line-height: 1; color: var(--muted);
+  width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%; display: grid; place-items: center; background: var(--panel); }
+details.sec:not([open]) > summary::after { content: "+"; }
+details.sec > summary:hover h2 { color: var(--stu); }
+details.sec > summary:focus-visible { outline: 2px solid var(--stu); outline-offset: 4px; border-radius: 4px; }
+details.sec > .body { display: grid; gap: 16px; padding-top: 16px; }
+.toggle-all { justify-self: start; font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.toggle-all:focus-visible { outline: 2px solid var(--stu); outline-offset: 2px; }
+.sys { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .sys { grid-template-columns: minmax(0, 1fr); } }
+.viewer { position: relative; width: 100%; height: 420px; border-radius: 8px; background: var(--soft); overflow: hidden; }
+.viewer.small { height: 170px; }
+.viewer .hint { position: absolute; right: 10px; bottom: 8px; font-size: 11px; color: var(--muted); pointer-events: none; z-index: 2; }
+.viewer .fallback { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: var(--muted); padding: 16px; text-align: center; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.ctl { display: grid; gap: 4px; }
+.ctl > span { font-size: 12px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+.seg button { font: inherit; font-size: 13px; padding: 5px 11px; border: 0; background: var(--panel); color: var(--ink); cursor: pointer; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.seg button:focus-visible { outline: 2px solid var(--stu); outline-offset: -2px; }
+.molcards { display: grid; gap: 12px; }
+.molcard { display: grid; gap: 6px; }
+.molname { display: flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 600; font-size: 15.5px; }
+.swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.molmeta { font-size: 13px; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fact { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 12.5px; }
+.toc { display: flex; flex-wrap: wrap; gap: 8px; }
+.toc a { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); text-decoration: none; font-size: 13.5px; }
+.toc a:hover { border-color: var(--stu); color: var(--stu); }
+.toc .num { font-family: var(--font-mono); font-size: 12px; font-weight: 600; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--panel); }
+/* Parts: the four top-level sections, each holding collapsible sub-sections (details.sec) */
+details.part { display: grid; scroll-margin-top: 16px; }
+details.part > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: end;
+  padding: 16px 0 14px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--line); }
+details.part > summary::-webkit-details-marker { display: none; }
+details.part > summary > * { grid-column: 1; }
+details.part > summary h2 { font-size: clamp(25px, 3.4vw, 32px); line-height: 1.12; }
+details.part > summary .sub { font-size: 14px; color: var(--muted); }
+details.part > summary::after { content: "\2212"; grid-column: 2; grid-row: 1 / span 3; align-self: center; font-family: var(--font-mono); font-size: 20px; line-height: 1; color: var(--panel);
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); }
+details.part:not([open]) > summary::after { content: "+"; }
+details.part > summary:hover h2 { color: var(--stu); }
+details.part > summary:focus-visible { outline: 2px solid var(--stu); outline-offset: 4px; border-radius: 4px; }
+details.part > .body { display: grid; gap: 36px; padding-top: 24px; }
+details.sec > summary h3 { grid-column: 1; font-size: 21px; line-height: 1.25; }
+details.sec > summary:hover h3 { color: var(--stu); }
+.syscard { text-decoration: none; color: var(--ink); gap: 4px; }
+.syscard:hover { border-color: var(--stu); }
+.syscard b { font-family: var(--font-display); font-size: 17px; }
+.syscard span:last-child { font-size: 13.5px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">Machine-learned interatomic potentials · December 2026</div>
+  <h1>Distilling UMA for Shear MD</h1>
+  <p class="lede">We train small, fast neural-network potentials to reproduce UMA for two of our systems, and run them in place of UMA for long NPT and shear simulations in LAMMPS.</p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#overview"><span class="num">0</span>Overview</a>
+    <a href="#sys-cpd"><span class="num">1</span>Cyclopentadiene + N-(p-tolyl)maleimide</a>
+    <a href="#sys-antma"><span class="num">2</span>Anthracene + maleic anhydride</a>
+    <a href="#networks"><span class="num">3</span>The networks</a>
+  </nav>
+  <button type="button" class="toggle-all" id="toggle-all">Collapse all sections</button>
+</header>
+
+<!-- ============================================================ 0 OVERVIEW -->
+<details class="part" id="overview" open>
+  <summary><span class="eyebrow">Overview</span><h2>What distillation is, and why we need it</h2></summary>
+  <div class="body">
+
+<details class="sec" open>
+  <summary><span class="eyebrow">What</span><h3>A fast copy of UMA for each system</h3></summary>
+  <div class="body">
+    <p>UMA (uma-s-1p2p1, from Meta FAIR Chemistry) is a general-purpose machine-learned potential trained on a very large set of quantum-chemistry calculations. It describes our systems well: dense, disordered organic mixtures of about 1,300 atoms, simulated at high pressure. But UMA is large, so every MD step is expensive.</p>
+    <p><b>Knowledge distillation</b> trains a much smaller model, the <b>student</b>, to reproduce the energies, forces and stresses of UMA, the <b>teacher</b>, but only for structures like ours. The student does not need to know chemistry in general, so it can be small and fast. Each system gets its own student, trained on UMA data for that system only.</p>
+    <div class="cols">
+      <a class="panel syscard" href="#sys-cpd"><span class="eyebrow">System 1</span><b>Cyclopentadiene + N-(p-tolyl)maleimide</b><span>1,360 atoms · C, H, N, O · 300 K · 10 kbar</span></a>
+      <a class="panel syscard" href="#sys-antma"><span class="eyebrow">System 2</span><b>Anthracene + maleic anhydride</b><span>1,320 atoms · C, H, O · 400 K · 25 kbar</span></a>
+    </div>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">Why</span><h3>UMA is too slow for the shear simulations we need</h3></summary>
+  <div class="body">
+    <div class="why">
+      <div class="panel"><b>About 2.5 ns per day</b><span>UMA's speed in LAMMPS on 8 NVIDIA H200 GPUs for either system (0.5 fs time step).</span></div>
+      <div class="panel"><b>10 ns per unit strain</b><span>What one shear run at our production rate (10⁸ s⁻¹) needs: about 4 days on 8 GPUs with UMA.</span></div>
+      <div class="panel"><b>Many runs</b><span>We need several pressures, shear rates and independent replicas, so UMA alone is not practical.</span></div>
+    </div>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">How</span><h3>How distillation works</h3></summary>
+  <div class="body">
+    <p>We follow the published recipe of <a href="https://github.com/ASK-Berkeley/distillation-electrolytes" target="_blank" rel="noopener">ASK-Berkeley/distillation-electrolytes</a>. UMA generates and labels the training data; the student learns from those labels; then we test the student against UMA on structures it has never seen. Both systems go through the same pipeline; only the conditions of the UMA runs change.</p>
+    <div class="panel scroll">{{DIAGRAM}}</div>
+    <p class="cap">The networks inside the teacher and the student are described in <a href="#networks">Section 3</a>.</p>
+  </div>
+</details>
+
+  </div>
+</details>
+
+<!-- ============================================================ 1 CPD + N4T -->
+<details class="part" id="sys-cpd" open>
+  <summary><span class="eyebrow">System 1</span><h2>Cyclopentadiene + N-(p-tolyl)maleimide</h2><span class="sub">1,360 atoms · 300 K · 10 kbar · student 19× faster than UMA per GPU</span></summary>
+  <div class="body">
+
+<details class="sec" open>
+  <summary><span class="eyebrow">The system</span><h3>A Diels–Alder pair at 300 K and 10 kbar</h3></summary>
+  <div class="body">
+  <div class="sys">
+    <div class="panel">
+      <div class="controls">
+        <div class="ctl"><span>Colour by</span><div class="seg" data-sys="cpd" data-key="color"><button type="button" data-v="mol" aria-pressed="true">Molecule</button><button type="button" data-v="el" aria-pressed="false">Element</button></div></div>
+        <div class="ctl"><span>Show</span><div class="seg" data-sys="cpd" data-key="show"><button type="button" data-v="all" aria-pressed="true">Both</button><button type="button" data-v="CPD" aria-pressed="false">Cyclopentadiene</button><button type="button" data-v="TMI" aria-pressed="false">Tolylmaleimide</button></div></div>
+      </div>
+      <div class="viewer" id="view-cpd"><div class="fallback">Loading the 3D view…</div><span class="hint">drag to rotate · scroll to zoom</span></div>
+      <p class="cap">The simulation box: the last frame of a 1 ns UMA run at 300 K and 10 kbar. Periodic in all three directions; molecules that cross the box edge are drawn whole.</p>
+    </div>
+    <div class="molcards">
+      <div class="panel molcard">
+        <div class="molname"><span class="swatch" style="background: var(--cpd)"></span>Cyclopentadiene</div>
+        <div class="molmeta">C<sub>5</sub>H<sub>6</sub> · 40 molecules · 440 atoms</div>
+        <div class="viewer small" id="mol-cpd-CPD"><span class="hint">drag to rotate</span></div>
+      </div>
+      <div class="panel molcard">
+        <div class="molname"><span class="swatch" style="background: var(--tmi)"></span>N-(p-tolyl)maleimide</div>
+        <div class="molmeta">C<sub>11</sub>H<sub>9</sub>NO<sub>2</sub> · 40 molecules · 920 atoms</div>
+        <div class="viewer small" id="mol-cpd-TMI"><span class="hint">drag to rotate</span></div>
+      </div>
+      <div class="facts"><span class="fact">80 molecules, 1:1</span><span class="fact">1,360 atoms</span><span class="fact">cubic box ≈ 23 Å</span><span class="fact">≈ 1.357 g/cm³</span></div>
+      <p class="cap">Cyclopentadiene is the diene and the maleimide is the dienophile. In the small views, carbon is grey, hydrogen white, nitrogen blue and oxygen red.</p>
+    </div>
+  </div>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">What we did</span><h3>Four steps</h3></summary>
+  <div class="body">
+    <ol class="steps">
+    <li><div><b>Reproduced the published example.</b> We reran the recipe on its own test case (NaPF<sub>6</sub> in DME) from scratch. Our student matched the authors' released model (force error 10.9 vs 11.3 meV/Å on the same 800 test structures), so the pipeline works as published.</div></li>
+    <li><div><b>Generated teacher data for our system.</b> UMA MD at 300 K under 5, 10 and 15 kbar, plus a UMA shear run at 10¹⁰ s⁻¹ (to 0.7 strain). Snapshots from these runs, and randomly perturbed copies of them, were labelled by UMA: 8,403 structures in total. A separate 1 ns UMA run, and the last 10 ps of the shear run, were kept out of training and used only for testing.</div></li>
+    <li><div><b>Trained the student.</b> A PaiNN message-passing network (FeNNol / JAX code), trained for 11 h on one H200 GPU. We weight the stress term strongly: under constant pressure the stress sets the density, and with the recipe's default weighting the student settled 0.3% less dense than UMA.</div></li>
+    <li><div><b>Connected it to LAMMPS.</b> A small Python driver passes the student's forces and virial to LAMMPS, so our existing NPT and shear input files run unchanged, including box flips under large shear. Forces and stresses inside LAMMPS match direct model calls to within 0.0003 eV/Å and 0.3 bar.</div></li>
+    </ol>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">Results</span><h3>The student reproduces UMA at 19× lower cost per GPU</h3></summary>
+  <div class="body">
+  <p>Every comparison below uses test data that was kept out of training. The chart shows which UMA simulations trained the student and which test it.</p>
+  <div class="panel">
+    <p class="take">Training data and test data</p>
+    <div class="legend"><span class="key"><i style="background: var(--train); height: 10px; width: 16px; border-radius: 3px"></i>training data</span><span class="key"><i style="background: repeating-linear-gradient(45deg, var(--ink) 0 2px, var(--panel) 2px 5px); height: 10px; width: 16px; border-radius: 3px; border: 1px solid var(--ink)"></i>test data (never trained on)</span><span class="key"><i style="background: var(--stu); height: 10px; width: 16px; border-radius: 3px"></i>student simulation</span></div>
+    <div class="scroll">{{CPD_DATAFIG}}</div>
+    <p class="cap">All runs at 300 K. 10% of the training snapshots were set aside to monitor training, but they are near-copies of training snapshots (10 fs apart), so the results below use the independent test data instead.</p>
+  </div>
+  <div class="panel">
+    <p class="take">Forces and pressure match UMA on the independent 1 ns run</p>
+    <div class="legend"><span class="key"><i style="background: var(--uma)"></i>perfect agreement (y = x)</span><span class="key"><i style="background: var(--stu); height: 8px; width: 8px; border-radius: 50%"></i>student vs UMA</span></div>
+    <div class="cols">{{CPD_PARITY}}</div>
+    <p class="cap">{{CPD_PARITY_CAP}}</p>
+  </div>
+  <div class="panel">
+    <p class="take">On UMA's sheared structures (held-out 60–70 ps), the student's shear stress tracks UMA's</p>
+    <div class="legend"><span class="key"><i style="background: var(--uma)"></i>UMA</span><span class="key"><i class="dash"></i>student, same structures</span></div>
+    <div class="scroll">{{CPD_SHEAR}}</div>
+    <p class="cap">{{CPD_SHEAR_CAP}}</p>
+  </div>
+  <div class="panel">
+    <p class="take">MD with the student gives the same structure as the 1 ns UMA run</p>
+    <div class="legend"><span class="key"><i style="background: var(--uma)"></i>UMA MD</span><span class="key"><i class="dash"></i>student MD</span></div>
+    <div class="scroll">{{CPD_RDF}}</div>
+    <p class="cap">{{CPD_RDF_CAP}}</p>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <p class="take">Same density as the 1 ns UMA run</p>
+      <div class="scroll">{{CPD_DENSITY}}</div>
+      <p class="cap">{{CPD_DENSITY_CAP}}</p>
+    </div>
+    <div class="panel">
+      <p class="take">Faster on one GPU than UMA on eight</p>
+      <div class="scroll">{{CPD_SPEED}}</div>
+      <p class="cap">{{CPD_SPEED_CAP}}</p>
+    </div>
+  </div>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">Limits and next steps</span><h3>Where the student can be trusted</h3></summary>
+  <div class="body">
+    <ul>
+    <li><b>The student's own MD so far is NPT only, without shear.</b> Its shear result above comes from computing the stress on UMA's sheared structures. Shear simulations run by the student itself have not yet been compared with UMA.</li>
+    <li>Tested at 300 K, 5–15 kbar, and on UMA structures sheared at 10¹⁰ s⁻¹ up to 0.7 strain. Outside that range the student needs new UMA data and retraining; the pipeline takes new conditions as extra teacher runs.</li>
+    <li>Next: shear simulations run by the student, compared with UMA shear runs at 10¹⁰ and 10⁹ s⁻¹; then the student alone at our production rate (10⁸ s⁻¹), with UMA re-computing forces and stress on its snapshots. These runs are set up but not yet run.</li>
+    <li>Higher pressures and other shear rates are planned and will each get their own teacher data.</li>
+    <li>The LAMMPS driver rebuilds the student's neighbour list every step; reusing it should bring the speed closer to the 10 ns/day the student reaches in its native MD code.</li>
+    </ul>
+  </div>
+</details>
+
+  </div>
+</details>
+
+<!-- ============================================================ 2 ANTHRACENE + MA -->
+<details class="part" id="sys-antma" open>
+  <summary><span class="eyebrow">System 2</span><h2>Anthracene + maleic anhydride</h2><span class="sub">1,320 atoms · 400 K · 25 kbar · student {{ANTMA_SPEEDUP}} faster than UMA per GPU</span></summary>
+  <div class="body">
+
+<details class="sec" open>
+  <summary><span class="eyebrow">The system</span><h3>A second Diels–Alder pair, hotter and at higher pressure</h3></summary>
+  <div class="body">
+  <div class="sys">
+    <div class="panel">
+      <div class="controls">
+        <div class="ctl"><span>Colour by</span><div class="seg" data-sys="antma" data-key="color"><button type="button" data-v="mol" aria-pressed="true">Molecule</button><button type="button" data-v="el" aria-pressed="false">Element</button></div></div>
+        <div class="ctl"><span>Show</span><div class="seg" data-sys="antma" data-key="show"><button type="button" data-v="all" aria-pressed="true">Both</button><button type="button" data-v="ANT" aria-pressed="false">Anthracene</button><button type="button" data-v="MAN" aria-pressed="false">Maleic anhydride</button></div></div>
+      </div>
+      <div class="viewer" id="view-antma"><div class="fallback">Loading the 3D view…</div><span class="hint">drag to rotate · scroll to zoom</span></div>
+      <p class="cap">The simulation box: the last frame of the 1 ns UMA production run at 400 K and 25 kbar. Periodic in all three directions; molecules that cross the box edge are drawn whole.</p>
+    </div>
+    <div class="molcards">
+      <div class="panel molcard">
+        <div class="molname"><span class="swatch" style="background: var(--ant)"></span>Anthracene</div>
+        <div class="molmeta">C<sub>14</sub>H<sub>10</sub> · 40 molecules · 960 atoms</div>
+        <div class="viewer small" id="mol-antma-ANT"><span class="hint">drag to rotate</span></div>
+      </div>
+      <div class="panel molcard">
+        <div class="molname"><span class="swatch" style="background: var(--man)"></span>Maleic anhydride</div>
+        <div class="molmeta">C<sub>4</sub>H<sub>2</sub>O<sub>3</sub> · 40 molecules · 360 atoms</div>
+        <div class="viewer small" id="mol-antma-MAN"><span class="hint">drag to rotate</span></div>
+      </div>
+      <div class="facts"><span class="fact">80 molecules, 1:1</span><span class="fact">1,320 atoms</span><span class="fact">cubic box ≈ 22.7 Å</span><span class="fact">≈ 1.552 g/cm³</span></div>
+      <p class="cap">Anthracene is the diene (across its central ring) and maleic anhydride the dienophile. No adducts formed in the 1 ns UMA production run: its potential energy stays flat. In the small views, carbon is grey, hydrogen white and oxygen red.</p>
+    </div>
+  </div>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">What we did</span><h3>Three steps, same pipeline as System 1</h3></summary>
+  <div class="body">
+    <ol class="steps">
+    <li><div><b>Generated teacher data at the production condition.</b> Starting from the last frame of the 1 ns UMA production run: UMA MD at 400 K under 25 kbar (105 ps), 15 and 35 kbar (25 ps each, bracketing 25 kbar by ±40% as 5 and 15 kbar bracket 10 kbar for System 1), plus a UMA shear run at 10¹⁰ s⁻¹ at 25 kbar (70 ps). Snapshots from these runs, and randomly perturbed copies of them, were labelled by UMA: 8,403 structures in total, split across the runs exactly as for System 1. The 1 ns production run and the last 10 ps of the shear run were kept out of training and used only for testing.</div></li>
+    <li><div><b>Trained the student.</b> The same PaiNN network and the same strongly weighted stress loss as System 1, trained for 11.5 h on one H200 GPU (275 epochs).</div></li>
+    <li><div><b>Ran it in LAMMPS.</b> The same Python driver as System 1, with the production run's NPT settings (Nosé–Hoover, 0.5 fs). Two 1 ns runs from the production run's last frame, with different random starting velocities.</div></li>
+    </ol>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">Results</span><h3>The student reproduces UMA at {{ANTMA_SPEEDUP}} lower cost per GPU</h3></summary>
+  <div class="body">
+  <p>Every comparison below uses test data that was kept out of training. The chart shows which UMA simulations trained the student and which test it.</p>
+  <div class="panel">
+    <p class="take">Training data and test data</p>
+    <div class="legend"><span class="key"><i style="background: var(--train); height: 10px; width: 16px; border-radius: 3px"></i>training data</span><span class="key"><i style="background: repeating-linear-gradient(45deg, var(--ink) 0 2px, var(--panel) 2px 5px); height: 10px; width: 16px; border-radius: 3px; border: 1px solid var(--ink)"></i>test data (never trained on)</span><span class="key"><i style="background: var(--stu); height: 10px; width: 16px; border-radius: 3px"></i>student simulation</span></div>
+    <div class="scroll">{{ANTMA_DATAFIG}}</div>
+    <p class="cap">All runs at 400 K, starting from the last frame of the 1 ns UMA production run.</p>
+  </div>
+  <div class="panel">
+    <p class="take">Forces and pressure match UMA on the independent 1 ns production run</p>
+    <div class="legend"><span class="key"><i style="background: var(--uma)"></i>perfect agreement (y = x)</span><span class="key"><i style="background: var(--stu); height: 8px; width: 8px; border-radius: 50%"></i>student vs UMA</span></div>
+    <div class="cols">{{ANTMA_PARITY}}</div>
+    <p class="cap">{{ANTMA_PARITY_CAP}}</p>
+  </div>
+  <div class="panel">
+    <p class="take">On UMA's sheared structures (held-out 60–70 ps), the student's shear stress tracks UMA's</p>
+    <div class="legend"><span class="key"><i style="background: var(--uma)"></i>UMA</span><span class="key"><i class="dash"></i>student, same structures</span></div>
+    <div class="scroll">{{ANTMA_SHEAR}}</div>
+    <p class="cap">{{ANTMA_SHEAR_CAP}}</p>
+  </div>
+  <div class="panel">
+    <p class="take">MD with the student gives the same structure as the 1 ns UMA run</p>
+    <div class="legend"><span class="key"><i style="background: var(--uma)"></i>UMA MD</span><span class="key"><i class="dash"></i>student MD</span></div>
+    <div class="scroll">{{ANTMA_RDF}}</div>
+    <p class="cap">{{ANTMA_RDF_CAP}}</p>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <p class="take">Same density as the 1 ns UMA run, within 0.1%</p>
+      <div class="scroll">{{ANTMA_DENSITY}}</div>
+      <p class="cap">{{ANTMA_DENSITY_CAP}}</p>
+    </div>
+    <div class="panel">
+      <p class="take">Faster on one GPU than UMA on eight</p>
+      <div class="scroll">{{ANTMA_SPEED}}</div>
+      <p class="cap">{{ANTMA_SPEED_CAP}}</p>
+    </div>
+  </div>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">Limits and next steps</span><h3>Where the student can be trusted</h3></summary>
+  <div class="body">
+    <ul>
+    <li><b>Unreacted mixtures only.</b> No Diels–Alder adducts formed in any UMA run, so the student has never seen the reaction or its products. It is not meant to describe the reaction itself.</li>
+    <li><b>The student's own MD so far is NPT only, without shear.</b> As for System 1, its shear result comes from computing the stress on UMA's sheared structures.</li>
+    <li>Tested at 400 K, 15–35 kbar, and on UMA structures sheared at 10¹⁰ s⁻¹ at 25 kbar. Outside that range the student needs new UMA data and retraining.</li>
+    <li>On the production frames the student's pressure is about 0.11 kbar above UMA's at 25 kbar (0.45%), and its NPT density comes out 0.07% low over the same 100–1000 ps window.</li>
+    <li>Next: the same student-run shear comparisons as planned for System 1.</li>
+    </ul>
+  </div>
+</details>
+
+  </div>
+</details>
+
+<!-- ============================================================ 3 NETWORKS -->
+<details class="part" id="networks" open>
+  <summary><span class="eyebrow">Section 3</span><h2>The networks: teacher and student</h2></summary>
+  <div class="body">
+
+<details class="sec" open>
+  <summary><span class="eyebrow">Overview</span><h3>Inside the two networks</h3></summary>
+  <div class="body">
+    <p>Both are graph neural networks: atoms are nodes, neighbours within a cutoff are connected, and repeated message-passing layers refine each atom's features before an energy is read out. UMA is far larger because it must cover all of chemistry; the student only has to cover one system. Both systems' students use the same architecture and settings.</p>
+    <div class="panel scroll">{{ARCH}}</div>
+    <p class="cap">Our UMA checkpoint (UMA-S-1.2.1, described in the <a href="https://arxiv.org/abs/2506.23971" target="_blank" rel="noopener">UMA paper</a>) stores 291.5 million parameters but uses about 6.4 million for any one system. The student has 0.73 million.</p>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">Teacher</span><h3>UMA, layer by layer</h3></summary>
+  <div class="body">
+    <p>Each column of dots is one layer of neurons, labelled with its width; lines between columns are fully connected (dense) layers. Widths are read from the model files: our UMA checkpoint and our trained System 1 student.</p>
+    <div class="panel scroll">{{UMA}}</div>
+  </div>
+</details>
+
+<details class="sec" open>
+  <summary><span class="eyebrow">Student</span><h3>PaiNN, layer by layer</h3></summary>
+  <div class="body">
+    <div class="panel scroll">{{PAINN}}</div>
+  </div>
+</details>
+
+  </div>
+</details>
+
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById("toggle-all");
+  var all = Array.prototype.slice.call(document.querySelectorAll("details.part, details.sec"));
+  function sync() { btn.textContent = all.some(function (d) { return d.open; }) ? "Collapse all sections" : "Expand all sections"; }
+  btn.addEventListener("click", function () {
+    var anyOpen = all.some(function (d) { return d.open; });
+    all.forEach(function (d) { d.open = !anyOpen; });
+    sync();
+  });
+  all.forEach(function (d) { d.addEventListener("toggle", sync); });
+  // a link to a section opens it, and the part that holds it
+  document.querySelectorAll('a[href^="#"]').forEach(function (a) {
+    a.addEventListener("click", function () {
+      for (var d = document.getElementById(a.getAttribute("href").slice(1)); d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
+    });
+  });
+})();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/3dmol@2.4.2/build/3Dmol-min.js"></script>
+<script>
+(function () {
+  var SYSTEMS = {{SYSTEMS_JSON}};
+  function tok(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function fail(sys) { var f = document.querySelector("#view-" + sys.key + " .fallback"); if (f) f.textContent = "The 3D view needs WebGL and could not load here."; }
+  if (!window.$3Dmol) { SYSTEMS.forEach(fail); return; }
+  var ball = function (c) { var st = { stick: { radius: 0.14 }, sphere: { scale: 0.24 } };
+    if (c.scheme) { st.stick.colorscheme = c.scheme; st.sphere.colorscheme = c.scheme; } else { st.stick.color = c.color; st.sphere.color = c.color; } return st; };
+  var views = [], stylers = [];
+  function make(el, pdb) {
+    var v = $3Dmol.createViewer(el, { backgroundColor: tok("--soft") || "#eaeef2", antialias: true });
+    v.addModel(pdb, "pdb", { keepH: true });
+    views.push(v); return v;
+  }
+  SYSTEMS.forEach(function (sys) {
+    var state = { color: "mol", show: "all" }, main, minis = [];
+    try {
+      main = make(document.getElementById("view-" + sys.key), sys.box);
+      sys.mols.forEach(function (m) { minis.push([make(document.getElementById("mol-" + sys.key + "-" + m.resn), m.pdb), m.zoom]); });
+      document.querySelector("#view-" + sys.key + " .fallback").remove();
+    } catch (e) { fail(sys); return; }
+    function styleMain() {
+      main.setStyle({}, {});
+      sys.mols.forEach(function (m) {
+        if (state.show !== "all" && state.show !== m.resn) return;
+        main.setStyle({ resn: m.resn }, ball(state.color === "el" ? { scheme: "Jmol" } : { color: tok(m.color) }));
+      });
+      main.removeAllShapes();
+      // box = 12 edge cylinders (addBox wireframes draw face diagonals)
+      var col = tok("--muted") || "#5a6676", L = sys.boxL;
+      for (var i = 0; i < 2; i++) for (var j = 0; j < 2; j++) {
+        var u = i * L, w = j * L;
+        [[{ x: 0, y: u, z: w }, { x: L, y: u, z: w }], [{ x: u, y: 0, z: w }, { x: u, y: L, z: w }], [{ x: u, y: w, z: 0 }, { x: u, y: w, z: L }]]
+          .forEach(function (e) { main.addCylinder({ start: e[0], end: e[1], radius: 0.06, color: col, fromCap: 1, toCap: 1 }); });
+      }
+      main.render();
+    }
+    function styleMini() { minis.forEach(function (p) { p[0].setStyle({}, ball({ scheme: "Jmol" })); p[0].render(); }); }
+    styleMain(); styleMini();
+    main.zoomTo(); main.rotate(-25, "x"); main.rotate(30, "y"); main.zoom(0.95); main.render();
+    minis.forEach(function (p) { p[0].zoomTo(); p[0].zoom(p[1]); p[0].render(); });
+    stylers.push(function () { styleMain(); styleMini(); });
+    document.querySelectorAll('.seg[data-sys="' + sys.key + '"]').forEach(function (g) {
+      g.addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b) return;
+        state[g.dataset.key] = b.dataset.v;
+        g.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+        styleMain();
+      });
+    });
+  });
+  function theme() { views.forEach(function (v) { v.setBackgroundColor(tok("--soft")); }); stylers.forEach(function (f) { f(); }); }
+  function resize() { views.forEach(function (v) { v.resize(); v.render(); }); }
+  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme); } catch (e) {}
+  new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  window.addEventListener("resize", resize);
+  // viewers inside a collapsed section have no size; redraw them when it opens
+  document.querySelectorAll("details").forEach(function (d) { d.addEventListener("toggle", function () { if (d.open) resize(); }); });
+})();
+</script>

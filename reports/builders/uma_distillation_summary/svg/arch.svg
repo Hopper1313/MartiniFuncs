@@ -1,0 +1,58 @@
+<svg viewBox="0 0 940 620" width="100%" style="min-width:700px;display:block" role="img" aria-label="Architectures: UMA teacher and PaiNN student, from inputs to energy, forces and stress">
+<defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--muted)"/></marker></defs>
+<text x="20" y="22" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">Teacher: UMA-S</text>
+<text x="20" y="40" font-size="12" fill="var(--muted)">eSEN equivariant graph network + mixture of experts</text>
+<text x="500" y="22" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">Student: PaiNN</text>
+<text x="500" y="40" font-size="12" fill="var(--muted)">Smaller equivariant message-passing network</text>
+<rect x="20" y="56" width="420" height="74" rx="9" fill="var(--panel)" stroke="var(--line)" stroke-width="1.5"/>
+<text x="34" y="80" font-size="13.5" font-weight="600" fill="var(--ink)">Inputs</text>
+<text x="34" y="100" font-size="12" fill="var(--muted)">Atom positions and elements, plus total</text>
+<text x="34" y="117" font-size="12" fill="var(--muted)">charge (0), spin (1) and task ("omol")</text>
+<rect x="500" y="56" width="420" height="74" rx="9" fill="var(--panel)" stroke="var(--line)" stroke-width="1.5"/>
+<text x="514" y="80" font-size="13.5" font-weight="600" fill="var(--ink)">Inputs</text>
+<text x="514" y="100" font-size="12" fill="var(--muted)">Atom positions and elements only</text>
+<text x="514" y="117" font-size="12" fill="var(--muted)">(one system, so nothing else is needed)</text>
+<line x1="230.0" y1="131" x2="230.0" y2="151" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
+<line x1="710.0" y1="131" x2="710.0" y2="151" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
+<rect x="20" y="154" width="420" height="91" rx="9" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.5"/>
+<text x="34" y="178" font-size="13.5" font-weight="600" fill="var(--ink)">Mixture of linear experts</text>
+<text x="34" y="198" font-size="12" fill="var(--muted)">Many sets of weights ("experts"). Composition,</text>
+<text x="34" y="215" font-size="12" fill="var(--muted)">charge, spin and task set how they are blended.</text>
+<text x="34" y="232" font-size="12" fill="var(--muted)">For our fixed system they are merged once.</text>
+<rect x="500" y="154" width="420" height="91" rx="9" fill="var(--stu-soft)" stroke="var(--stu)" stroke-width="1.5"/>
+<text x="514" y="178" font-size="13.5" font-weight="600" fill="var(--ink)">Atom embedding</text>
+<text x="514" y="198" font-size="12" fill="var(--muted)">Each element gets a fixed code that a trained</text>
+<text x="514" y="215" font-size="12" fill="var(--muted)">layer turns into starting features.</text>
+<text x="514" y="232" font-size="12" fill="var(--muted)">Neighbours within 5.1 Å; distances in 128 Gaussians.</text>
+<line x1="230.0" y1="246" x2="230.0" y2="266" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
+<line x1="710.0" y1="246" x2="710.0" y2="266" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
+<rect x="20" y="269" width="420" height="108" rx="9" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.5"/>
+<text x="34" y="293" font-size="13.5" font-weight="600" fill="var(--ink)">Message-passing layers (eSEN)</text>
+<text x="34" y="313" font-size="12" fill="var(--muted)">Atom features are expanded in spherical harmonics,</text>
+<text x="34" y="330" font-size="12" fill="var(--muted)">so they rotate correctly with the structure.</text>
+<text x="34" y="347" font-size="12" fill="var(--muted)">Messages pass between atoms within 6 Å.</text>
+<text x="34" y="364" font-size="12" fill="var(--muted)">Charge, spin and task enter every layer.</text>
+<rect x="500" y="269" width="420" height="108" rx="9" fill="var(--stu-soft)" stroke="var(--stu)" stroke-width="1.5"/>
+<text x="514" y="293" font-size="13.5" font-weight="600" fill="var(--ink)">3 message-passing layers</text>
+<text x="514" y="313" font-size="12" fill="var(--muted)">128 scalar features per atom (rotation-invariant)</text>
+<text x="514" y="330" font-size="12" fill="var(--muted)">and 128 vector features (rotate with it).</text>
+<text x="514" y="347" font-size="12" fill="var(--muted)">Message step: gather from neighbours.</text>
+<text x="514" y="364" font-size="12" fill="var(--muted)">Update step: mix an atom's scalars and vectors.</text>
+<line x1="230.0" y1="378" x2="230.0" y2="398" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
+<line x1="710.0" y1="378" x2="710.0" y2="398" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
+<rect x="20" y="401" width="420" height="74" rx="9" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.5"/>
+<text x="34" y="425" font-size="13.5" font-weight="600" fill="var(--ink)">Energy head</text>
+<text x="34" y="445" font-size="12" fill="var(--muted)">Per-atom energies, summed to the total energy E</text>
+<rect x="500" y="401" width="420" height="74" rx="9" fill="var(--stu-soft)" stroke="var(--stu)" stroke-width="1.5"/>
+<text x="514" y="425" font-size="13.5" font-weight="600" fill="var(--ink)">Energy head + short-range repulsion</text>
+<text x="514" y="445" font-size="12" fill="var(--muted)">Per-atom energies summed to E, plus a ZBL</text>
+<text x="514" y="462" font-size="12" fill="var(--muted)">repulsion term for very close atoms</text>
+<path d="M230.0,476 V497 H470.0" fill="none" stroke="var(--muted)" stroke-width="1.6"/>
+<path d="M710.0,476 V497 H470.0" fill="none" stroke="var(--muted)" stroke-width="1.6"/>
+<line x1="470.0" y1="497" x2="470.0" y2="515" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
+<rect x="150.0" y="519" width="640" height="95" rx="9" fill="var(--panel)" stroke="var(--line)" stroke-width="1.5"/>
+<text x="470.0" y="543" font-size="13.5" font-weight="600" fill="var(--ink)" text-anchor="middle">Same outputs from both models</text>
+<text x="470.0" y="563" font-size="12" fill="var(--muted)" text-anchor="middle">Energy E. Forces = −∂E/∂(atom positions). Stress = ∂E/∂(cell strain) / volume.</text>
+<text x="470.0" y="580" font-size="12" fill="var(--muted)" text-anchor="middle">Forces and stress come from the same energy, so MD conserves energy.</text>
+<text x="470.0" y="597" font-size="12" fill="var(--stu)" text-anchor="middle">Training makes the student's E, forces and stress match UMA's.</text>
+</svg>

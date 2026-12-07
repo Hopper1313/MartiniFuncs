@@ -1,0 +1,60 @@
+<svg viewBox="0 0 940 340" width="100%" style="min-width:700px;display:block" role="img" aria-label="Distillation workflow: UMA runs MD, its snapshots are labelled by UMA, the student is trained on the labels, runs MD in LAMMPS, and is checked against UMA">
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--muted)"/></marker>
+</defs>
+<text x="10" y="22" font-size="11.5" class="mono" fill="var(--muted)" letter-spacing="1">TEACHER SIDE · UMA</text>
+<text x="490" y="190" font-size="11.5" class="mono" fill="var(--muted)" letter-spacing="1">STUDENT SIDE · PaiNN</text>
+
+<rect x="10" y="34" width="200" height="104" rx="10" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.5"/>
+<text x="24" y="60" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">UMA (teacher)</text>
+<text x="24" y="82" font-size="12" fill="var(--muted)">General foundation model</text>
+<text x="24" y="99" font-size="12" fill="var(--muted)">Accurate, but slow</text>
+<text x="24" y="116" font-size="12" fill="var(--muted)">uma-s-1p2p1</text>
+
+<rect x="250" y="34" width="200" height="104" rx="10" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.5"/>
+<text x="264" y="60" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">Teacher MD</text>
+<text x="264" y="82" font-size="12" fill="var(--muted)">UMA runs our system</text>
+<text x="264" y="99" font-size="12" fill="var(--muted)">in LAMMPS at 5, 10 and</text>
+<text x="264" y="116" font-size="12" fill="var(--muted)">15 kbar, plus shear</text>
+
+<rect x="490" y="34" width="200" height="104" rx="10" fill="var(--panel)" stroke="var(--line)" stroke-width="1.5"/>
+<text x="504" y="60" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">Training structures</text>
+<text x="504" y="82" font-size="12" fill="var(--muted)">MD snapshots plus copies</text>
+<text x="504" y="99" font-size="12" fill="var(--muted)">with randomly displaced</text>
+<text x="504" y="116" font-size="12" fill="var(--muted)">atoms: 8,403 in total</text>
+
+<rect x="730" y="34" width="200" height="104" rx="10" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.5"/>
+<text x="744" y="60" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">UMA labels</text>
+<text x="744" y="82" font-size="12" fill="var(--muted)">UMA computes energy,</text>
+<text x="744" y="99" font-size="12" fill="var(--muted)">forces and stress for</text>
+<text x="744" y="116" font-size="12" fill="var(--muted)">every structure</text>
+
+<rect x="730" y="202" width="200" height="104" rx="10" fill="var(--stu-soft)" stroke="var(--stu)" stroke-width="1.5"/>
+<text x="744" y="228" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">Train the student</text>
+<text x="744" y="250" font-size="12" fill="var(--muted)">Small PaiNN network learns</text>
+<text x="744" y="267" font-size="12" fill="var(--muted)">to match energy, forces</text>
+<text x="744" y="284" font-size="12" fill="var(--muted)">and stress (1 GPU, 11 h)</text>
+
+<rect x="490" y="202" width="200" height="104" rx="10" fill="var(--stu-soft)" stroke="var(--stu)" stroke-width="1.5"/>
+<text x="504" y="228" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">Student MD</text>
+<text x="504" y="250" font-size="12" fill="var(--muted)">Runs our LAMMPS NPT and</text>
+<text x="504" y="267" font-size="12" fill="var(--muted)">shear inputs unchanged</text>
+<text x="504" y="284" font-size="12" fill="var(--muted)">On 1 GPU instead of 8</text>
+
+<rect x="250" y="202" width="200" height="104" rx="10" fill="var(--panel)" stroke="var(--line)" stroke-width="1.5"/>
+<text x="264" y="228" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">Check against UMA</text>
+<text x="264" y="250" font-size="12" fill="var(--muted)">On unseen structures:</text>
+<text x="264" y="267" font-size="12" fill="var(--muted)">forces, stress, density</text>
+<text x="264" y="284" font-size="12" fill="var(--muted)">and structure</text>
+
+<line x1="212" y1="86" x2="246" y2="86" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="452" y1="86" x2="486" y2="86" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="692" y1="86" x2="726" y2="86" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="830" y1="140" x2="830" y2="198" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="728" y1="254" x2="694" y2="254" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="488" y1="254" x2="454" y2="254" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr)"/>
+<path d="M248,254 H110 V142" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+<text x="20" y="282" font-size="12" fill="var(--muted)">New conditions or large</text>
+<text x="20" y="299" font-size="12" fill="var(--muted)">errors: more teacher data,</text>
+<text x="20" y="316" font-size="12" fill="var(--muted)">then retrain</text>
+</svg>

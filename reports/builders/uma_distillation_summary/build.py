@@ -1,0 +1,325 @@
+"""Build reports/uma_distillation_summary.html from template.html, the chart data in data/ and the network SVGs in svg/.
+
+Sections: overview (shared), System 1 (CPD + N-(p-tolyl)maleimide), System 2 (anthracene + maleic anhydride),
+network architectures. Every chart is inline SVG drawn here, coloured by the page's CSS variables.
+  data/acc.json, data/rdf.json   CPD + N4T chart data (student exp02 vs UMA)
+  data/cpd_pdb.json              CPD + N4T box and molecule PDB strings for the 3D views
+  data/antma.json                anthracene + MA chart data, from extract_antma.py
+The anthracene + MA box is read from the end of its 1 ns UMA production run (VISION mirror).
+Usage: python build.py [ANTMA_JSON OUT_HTML]   (defaults: data/antma.json, reports/uma_distillation_summary.html)
+"""
+import collections
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).parent
+OUT = HERE.parents[1] / "uma_distillation_summary.html"
+ANTMA_DATA = Path("C:/Users/nicho/Documents/Vision_hpclib/anthracene_ma_production/ant40_ma40/ant40_ma40_npt1ns.data")
+
+
+def fmt(v, dec):
+    return f"{v:.{dec}f}".replace("-", "−")
+
+
+def axes(o, X, Y, xt, yt, xdec, ydec, xlab, ylab, L, T, Rr, B):
+    for v in xt:
+        x = X(v); o.append(f'<line x1="{x:.1f}" y1="{T}" x2="{x:.1f}" y2="{B}" stroke="var(--line)"/>')
+        o.append(f'<text x="{x:.1f}" y="{B+16}" font-size="11.5" text-anchor="middle" fill="var(--muted)">{fmt(v,xdec)}</text>')
+    for v in yt:
+        y = Y(v); o.append(f'<line x1="{L}" y1="{y:.1f}" x2="{Rr}" y2="{y:.1f}" stroke="var(--line)"/>')
+        o.append(f'<text x="{L-6}" y="{y+4:.1f}" font-size="11.5" text-anchor="end" fill="var(--muted)">{fmt(v,ydec)}</text>')
+    o.append(f'<text x="{(L+Rr)/2:.1f}" y="{B+34}" font-size="12.5" text-anchor="middle" fill="var(--muted)">{xlab}</text>')
+    o.append(f'<text transform="translate({L-40},{(T+B)/2:.1f}) rotate(-90)" font-size="12.5" text-anchor="middle" fill="var(--muted)">{ylab}</text>')
+
+
+def parity(pts, lo, hi, ticks, xlab, ylab, note, aria):
+    W, H, L, T, Rr, B = 420, 380, 62, 14, 404, 326
+    X = lambda v: L + (v - lo) / (hi - lo) * (Rr - L); Y = lambda v: B - (v - lo) / (hi - lo) * (B - T)
+    o = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="{aria}">']
+    axes(o, X, Y, ticks, ticks, 0, 0, xlab, ylab, L, T, Rr, B)
+    o.append(f'<line x1="{X(lo):.1f}" y1="{Y(lo):.1f}" x2="{X(hi):.1f}" y2="{Y(hi):.1f}" stroke="var(--uma)" stroke-width="1.5"/>')
+    for a, b in pts: o.append(f'<circle cx="{X(a):.1f}" cy="{Y(b):.1f}" r="2.2" fill="var(--stu)" fill-opacity="0.45"/>')
+    o.append(f'<text x="{L+10}" y="{T+18}" font-size="12.5" fill="var(--ink)">{note}</text>')
+    o.append('</svg>'); return "<div>" + "\n".join(o) + "</div>"
+
+
+def nice_range(vals, step, pad=0.0):
+    lo, hi = min(vals) - pad, max(vals) + pad
+    return step * np.floor(lo / step), step * np.ceil(hi / step)
+
+
+def parity_pair(I, run, f_lim, p_lim, p_ticks):
+    F = parity(I["force"], -f_lim, f_lim, list(range(-(int(f_lim) // 2 * 2), int(f_lim) // 2 * 2 + 1, 2)), "UMA force component (eV/Å)",
+               "student (eV/Å)", f"mean error {I['force_mae_meV']:.1f} meV/Å", f"Force parity, student vs UMA, {run}")
+    P = [[a / 1000, b / 1000] for a, b in I["pressure"]]
+    Pp = parity(P, p_lim[0], p_lim[1], p_ticks, "UMA pressure (kbar)", "student (kbar)",
+                f"mean error {I['p_mae']:.0f} bar", f"Pressure parity, student vs UMA, {run}")
+    return F + Pp
+
+
+def shear_fig(S, lo, hi, yticks):
+    u = np.array(S["uma"]) / 1000; s = np.array(S["student"]) / 1000; t = np.arange(len(u)) * 0.1
+    W, H, L, T, Rr, B = 900, 300, 62, 14, 884, 246
+    X = lambda v: L + v / 10 * (Rr - L); Y = lambda v: B - (v - lo) / (hi - lo) * (B - T)
+    o = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="min-width:600px" role="img" aria-label="Shear stress over time, UMA and student">']
+    axes(o, X, Y, [0, 2, 4, 6, 8, 10], yticks, 0, 0, "time within the held-out window (ps)", "shear stress Pxy (kbar)", L, T, Rr, B)
+    pu = " ".join(f"{X(a):.1f},{Y(b):.1f}" for a, b in zip(t, u)); ps = " ".join(f"{X(a):.1f},{Y(b):.1f}" for a, b in zip(t, s))
+    o.append(f'<polyline points="{pu}" fill="none" stroke="var(--uma)" stroke-width="2.2" stroke-linejoin="round"/>')
+    o.append(f'<polyline points="{ps}" fill="none" stroke="var(--stu)" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round"/>')
+    o.append('</svg>'); return "\n".join(o)
+
+
+def rdf_fig(R, pairs):
+    r = np.array(R["r"])
+    pw, ph = 225, 210; W = pw * 4; H = ph + 34
+    o = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="min-width:760px" role="img" aria-label="Radial distribution functions, UMA vs student">']
+    for k, (key, lab, (a, b)) in enumerate(pairs):
+        gu = np.array(R["uma"][key]); gs = np.array(R["student"][key]); m = (r >= a) & (r <= b)
+        gmax = max(gu[m].max(), gs[m].max()) * 1.08
+        L = k * pw + 34; Rr = k * pw + pw - 8; T = 22; B = ph - 14
+        X = lambda v, L=L, Rr=Rr: L + (v - a) / (b - a) * (Rr - L); Y = lambda v, T=T, B=B: B - v / gmax * (B - T)
+        o.append(f'<text x="{L}" y="14" font-size="13.5" font-weight="600" fill="var(--ink)">{lab}</text>')
+        step = 1 if b - a <= 5 else 2
+        for v in np.arange(np.ceil(a), b + 0.01, step):
+            o.append(f'<line x1="{X(v):.1f}" y1="{T}" x2="{X(v):.1f}" y2="{B}" stroke="var(--line)"/>')
+            o.append(f'<text x="{X(v):.1f}" y="{B+15}" font-size="11" text-anchor="middle" fill="var(--muted)">{v:.0f}</text>')
+        ystep = 2 if gmax > 5 else (1 if gmax > 2 else 0.5)
+        for v in np.arange(0, gmax, ystep):
+            o.append(f'<line x1="{L}" y1="{Y(v):.1f}" x2="{Rr}" y2="{Y(v):.1f}" stroke="var(--line)"/>')
+            o.append(f'<text x="{L-5}" y="{Y(v)+4:.1f}" font-size="11" text-anchor="end" fill="var(--muted)">{v:g}</text>')
+        for g, sty in ((gu, 'stroke="var(--uma)" stroke-width="2.2"'), (gs, 'stroke="var(--stu)" stroke-width="1.8" stroke-dasharray="4 3"')):
+            pts = " ".join(f"{X(x):.1f},{Y(y):.1f}" for x, y in zip(r[m], g[m]))
+            o.append(f'<polyline points="{pts}" fill="none" {sty} stroke-linejoin="round"/>')
+    o.append(f'<text x="{W/2}" y="{H-2}" font-size="12.5" text-anchor="middle" fill="var(--muted)">distance r (Å) · vertical axis: g(r)</text>')
+    o.append('</svg>'); return "\n".join(o)
+
+
+def density_fig(rows, lo, hi, tick):
+    W, L, Rr, T, rh = 470, 172, 454, 8, 40; H = T + rh * len(rows) + 42
+    X = lambda v: L + (v - lo) / (hi - lo) * (Rr - L)
+    o = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="min-width:380px" role="img" aria-label="Density of UMA and student runs">']
+    nt = int(round((hi - lo) / tick))
+    for i in range(nt + 1):
+        v = lo + i * tick; x = X(v); o.append(f'<line x1="{x:.1f}" y1="{T}" x2="{x:.1f}" y2="{H-34}" stroke="var(--line)"/>')
+        if i % 2 == 0: o.append(f'<text x="{x:.1f}" y="{H-19}" font-size="11.5" text-anchor="middle" fill="var(--muted)">{v:.3f}</text>')
+    o.append(f'<text x="{(L+Rr)/2}" y="{H-3}" font-size="12.5" text-anchor="middle" fill="var(--muted)">density (g/cm³)</text>')
+    for k, (lab, v, e, c) in enumerate(rows):
+        y = T + rh * k + rh / 2
+        o.append(f'<text x="0" y="{y+4:.1f}" font-size="13" fill="var(--ink)">{lab}</text>')
+        o.append(f'<line x1="{X(v-e):.1f}" y1="{y:.1f}" x2="{X(v+e):.1f}" y2="{y:.1f}" stroke="var({c})" stroke-width="2" stroke-linecap="round"/>')
+        o.append(f'<circle cx="{X(v):.1f}" cy="{y:.1f}" r="5.5" fill="var({c})" stroke="var(--panel)" stroke-width="2"/>')
+    o.append('</svg>'); return "\n".join(o)
+
+
+def speed_fig(bars, mx):
+    W, L, Rr, T, rh = 440, 130, 400, 8, 46; H = T + rh * len(bars) + 40
+    X = lambda v: L + v / mx * (Rr - L)
+    o = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="min-width:380px" role="img" aria-label="Simulation speed in ns per day">']
+    for v in range(0, int(mx) + 1, 2):
+        x = X(v); o.append(f'<line x1="{x:.1f}" y1="{T}" x2="{x:.1f}" y2="{H-32}" stroke="var(--line)"/>')
+        o.append(f'<text x="{x:.1f}" y="{H-17}" font-size="11.5" text-anchor="middle" fill="var(--muted)">{v}</text>')
+    o.append(f'<text x="{(L+Rr)/2}" y="{H-2}" font-size="12.5" text-anchor="middle" fill="var(--muted)">ns of MD per day (0.5 fs steps)</text>')
+    for k, (lab, v, c) in enumerate(bars):
+        y = T + rh * k + 8; h = rh - 16
+        o.append(f'<text x="0" y="{y+h/2+4:.1f}" font-size="13" fill="var(--ink)">{lab}</text>')
+        o.append(f'<path d="M{L},{y} H{X(v)-4:.1f} a4,4 0 0 1 4,4 V{y+h-4} a4,4 0 0 1 -4,4 H{L} Z" fill="var({c})"/>')
+        o.append(f'<text x="{X(v)+6:.1f}" y="{y+h/2+4:.1f}" font-size="12.5" class="mono" fill="var(--ink)">{v:.2f}</text>')
+    o.append('</svg>'); return "\n".join(o)
+
+
+def data_fig(runs, hatch_id):
+    """Which simulations trained the student and which test it; the last row (student MD) sits under a rule."""
+    W, L, BW, T, rh = 940, 170, 260, 34, 40; H = T + rh * len(runs) + 10
+    o = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="min-width:760px;display:block" role="img" aria-label="Which simulation data was used for training and which for testing">',
+         f'<defs><pattern id="{hatch_id}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+         '<rect width="7" height="7" fill="var(--panel)"/><line x1="0" y1="0" x2="0" y2="7" stroke="var(--ink)" stroke-width="2.4"/></pattern></defs>']
+    o.append('<text x="0" y="16" font-size="11.5" class="mono" fill="var(--muted)">SIMULATION</text>')
+    o.append(f'<text x="{L}" y="16" font-size="11.5" class="mono" fill="var(--muted)">LENGTH (bars not to scale)</text>')
+    o.append(f'<text x="{L+BW+16}" y="16" font-size="11.5" class="mono" fill="var(--muted)">HOW IT WAS USED</text>')
+    fills = {"train": 'fill="var(--train)"', "test": f'fill="url(#{hatch_id})" stroke="var(--ink)" stroke-width="1.2"', "stu": 'fill="var(--stu)"'}
+    for k, (lab, ln, segs, use) in enumerate(runs):
+        y = T + rh * k
+        if k == len(runs) - 1:
+            o.append(f'<line x1="0" y1="{y-8}" x2="{W}" y2="{y-8}" stroke="var(--line)"/>')
+        o.append(f'<text x="0" y="{y+16}" font-size="13" fill="var(--ink)">{lab}</text>')
+        x = L
+        for frac, kind in segs:
+            w = BW * frac
+            o.append(f'<rect x="{x:.1f}" y="{y+2}" width="{w-2:.1f}" height="20" rx="4" {fills[kind]}/>')
+            x += w
+        o.append(f'<text x="{L+6}" y="{y+16}" font-size="11.5" fill="var(--panel)" font-weight="600">{ln}</text>' if segs[0][1] != "test"
+                 else f'<text x="{L+6}" y="{y+16}" font-size="11.5" fill="var(--ink)" font-weight="600" paint-order="stroke" stroke="var(--panel)" stroke-width="3">{ln}</text>')
+        o.append(f'<text x="{L+BW+16}" y="{y+16}" font-size="12.5" fill="var(--ink)">{use}</text>')
+    o.append('</svg>'); return "\n".join(o)
+
+
+# ---------------------------------------------------------------- 3D views: box and molecules as PDB strings
+def system_pdbs(path, elements, radii, resname):
+    """Box PDB (molecules whole, centres inside the box) and one centred example per molecule type."""
+    L = open(path).read().splitlines()
+    lo, hi = [float(x) for x in L[5].split()[:2]]
+    natoms = int(L[2].split()[0])
+    i = L.index("Atoms # atomic") + 2
+    A = sorted((int(p[0]), elements[int(p[1])], float(p[2]), float(p[3]), float(p[4])) for p in (l.split() for l in L[i:i + natoms]))
+    sym = np.array([a[1] for a in A]); pos = np.array([a[2:5] for a in A]) - lo; box = hi - lo
+    d = pos[:, None, :] - pos[None, :, :]; d -= box * np.round(d / box); r = np.sqrt((d ** 2).sum(-1))
+    R = np.array([radii[s] for s in sym]); bond = (r < 1.2 * (R[:, None] + R[None, :])) & (r > 0.1)
+    par = list(range(len(A)))
+
+    def fnd(a):
+        while par[a] != a:
+            par[a] = par[par[a]]; a = par[a]
+        return a
+    for a, b in zip(*np.where(np.triu(bond))):
+        par[fnd(a)] = fnd(b)
+    mol = collections.defaultdict(list)
+    for k in range(len(A)):
+        mol[fnd(k)].append(k)
+    lines, examples, counts, n = [], {}, collections.Counter(), 0
+    for resi, ix in enumerate(sorted(mol.values(), key=min), 1):
+        ix = sorted(ix); resn = resname(collections.Counter(sym[ix])); counts[resn] += 1
+        P = {ix[0]: pos[ix[0]]}; q = [ix[0]]
+        while q:   # unwrap the molecule by walking its bonds
+            a = q.pop()
+            for b in np.where(bond[a])[0]:
+                if b not in P:
+                    dd = pos[b] - pos[a]; dd -= box * np.round(dd / box); P[b] = P[a] + dd; q.append(b)
+        cen = np.mean([P[k] for k in ix], 0); shift = -box * np.floor(cen / box)
+        for k in ix:
+            n += 1; x, y, z = P[k] + shift
+            lines.append(f"HETATM{n:5d} {sym[k]:>2s}   {resn} A{resi:4d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {sym[k]:>2s}")
+        if resn not in examples:
+            X = np.array([P[k] for k in ix]); X -= X.mean(0)
+            w, V = np.linalg.eigh(X.T @ X); X = X @ V[:, ::-1]   # flattest direction along the view axis
+            examples[resn] = "\n".join(f"HETATM{j:5d} {sym[k]:>2s}   {resn} A   1    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {sym[k]:>2s}"
+                                       for j, (k, (x, y, z)) in enumerate(zip(ix, X.tolist()), 1)) + "\nEND\n"
+    return "\n".join(lines) + "\nEND\n", examples, float(box), dict(counts)
+
+
+# ---------------------------------------------------------------- System 1: CPD + N-(p-tolyl)maleimide
+def cpd_parts():
+    A = json.load(open(HERE / "data/acc.json")); R = json.load(open(HERE / "data/rdf.json")); I = A["ind"]
+    p = {}
+    p["CPD_PARITY"] = parity_pair(I, "independent 1 ns UMA run", 6.5, (-1, 18), [0, 5, 10, 15])
+    p["CPD_PARITY_CAP"] = (
+        f"Test data: {I['frames']} snapshots, one every 5 ps, from the independent 1 ns UMA run at 300 K and 10 kbar (never used in training). "
+        f"For each snapshot, UMA and the student compute forces and stress on exactly the same structure. "
+        f"Left: 2,500 randomly chosen force components; typical forces are about {I['force_rms_true']:.1f} eV/Å, so the error is about "
+        f"{100*I['force_mae_meV']/1000/I['force_rms_true']:.1f}%. Right: the pressure of each snapshot from the interatomic forces "
+        f"(the virial part, without the kinetic term); the point near 17 kbar is the run's first frame, before it relaxed. "
+        f"On average the student's pressure is {I['p_bias']:.0f} bar higher than UMA's.")
+    p["CPD_SHEAR"] = shear_fig(A["shear"], -8, 6, [-8, -6, -4, -2, 0, 2, 4, 6])
+    um, sm = A["shear"]["uma_mean"], A["shear"]["student_mean"]
+    p["CPD_SHEAR_CAP"] = (
+        f"The last 10 ps of a 70 ps UMA shear run (10¹⁰ s⁻¹ at 10 kbar), which the student never trained on. The student did not run a shear simulation here: it computed the stress on the same sheared structures UMA produced. Points are snapshots 0.1 ps apart; "
+        f"the swings are thermal fluctuations. The student's shear stress follows UMA's snapshot by snapshot (correlation {A['shear']['corr']:.3f}). "
+        f"Averaged over the window, UMA gives {fmt(um/1000,2)} kbar and the student {fmt(sm/1000,2)} kbar: the student underestimates the shear stress by "
+        f"{100*(1-sm/um):.1f}%. Virial part of the stress, as in the pressure plot above.")
+    p["CPD_RDF"] = rdf_fig(R, [("C-C", "C–C", (1, 6)), ("O-H", "O–H", (1.5, 8)), ("N-H", "N–H", (1.5, 8)), ("O-O", "O–O", (2, 8))])
+    p["CPD_RDF_CAP"] = (
+        "Radial distribution functions at 300 K and 10 kbar. UMA: one 1 ns run (500–1000 ps). Student: the same trained model run twice for 1 ns of NPT (no shear) in LAMMPS, from the same starting structure but with different random starting velocities (100–1000 ps of each). "
+        "The curves overlap except for O–O contacts at 2.7–3.4 Å, where the difference is about 1.5× the run-to-run noise (only 80 of the 1,360 atoms are O).")
+    p["CPD_DENSITY"] = density_fig([("UMA 1 ns run (test)", 1.35716, 0.00044, "--uma"), ("UMA 105 ps run (training)", 1.35849, 0.00064, "--uma"),
+                                    ("Student, run 1", 1.35548, 0.00086, "--stu"), ("Student, run 2", 1.35746, 0.00061, "--stu")], 1.353, 1.361, 0.001)
+    p["CPD_DENSITY_CAP"] = (
+        "NPT at 300 K and 10 kbar; points are run averages, bars ± one standard error. Student runs 1 and 2 are NPT without shear; they use the same trained model and starting structure; only the random starting velocities differ, so the 0.15% gap between them "
+        "is sampling noise. The comparison is the mean of the two student runs against the independent 1 ns UMA run: 1.3565 vs 1.3572 g/cm³ (−0.05%). "
+        "The 105 ps UMA run, which supplied training data, is shown only to give UMA's own run-to-run spread.")
+    p["CPD_SPEED"] = speed_fig([("UMA, 8 GPUs", 2.45, "--uma"), ("Student, 1 GPU", 5.80, "--stu")], 6.5)
+    p["CPD_SPEED_CAP"] = "Both run in LAMMPS on NVIDIA H200 GPUs (1,360 atoms). Per GPU, the student is about 19× faster than UMA."
+    p["CPD_DATAFIG"] = data_fig([
+        ("UMA, 10 kbar", "1 ns", [(1.0, "test")], "Test only: forces and pressure (201 snapshots), structure, density"),
+        ("UMA, 10 kbar", "105 ps", [(1.0, "train")], "Training: 2,000 snapshots + 2,000 perturbed copies"),
+        ("UMA, 5 kbar", "25 ps", [(1.0, "train")], "Training: 501 + 500"),
+        ("UMA, 15 kbar", "25 ps", [(1.0, "train")], "Training: 501 + 500"),
+        ("UMA, shear 10¹⁰ s⁻¹", "70 ps", [(60/70, "train"), (10/70, "test")], "Training: 0–60 ps (1,201 + 1,200). Test: 60–70 ps (100 snapshots)"),
+        ("Student MD, 10 kbar", "1 ns × 2", [(1.0, "stu")], "NPT, no shear; 2 runs, different starting velocities; vs the 1 ns UMA run"),
+    ], "hatch-cpd")
+    pdb = json.load(open(HERE / "data/cpd_pdb.json"))
+    return p, {"key": "cpd", "boxL": 23.095, "box": pdb["BOX_PDB"],
+               "mols": [{"resn": "CPD", "color": "--cpd", "pdb": pdb["CPD_PDB"], "zoom": 1.5},
+                        {"resn": "TMI", "color": "--tmi", "pdb": pdb["TMI_PDB"], "zoom": 1.15}]}
+
+
+# ---------------------------------------------------------------- System 2: anthracene + maleic anhydride
+def antma_parts(path=HERE / "data/antma.json"):
+    D = json.load(open(path)); I = D["ind"]; S = D["shear"]; dn = D["density"]
+    p = {}
+    plo, phi = nice_range([v for pr in I["pressure"] for v in pr], 5000)
+    p_lim = (plo / 1000, phi / 1000)
+    p_ticks = list(range(int(p_lim[0]), int(p_lim[1]) + 1, 5 if p_lim[1] - p_lim[0] <= 25 else 10))
+    f_lim = float(np.ceil(max(abs(v) for pr in I["force"] for v in pr) + 0.3))
+    p["ANTMA_PARITY"] = parity_pair(I, "independent 1 ns UMA production run", f_lim, p_lim, p_ticks)
+    p["ANTMA_PARITY_CAP"] = (
+        f"Test data: {I['frames']} snapshots, one every 5 ps, from the independent 1 ns UMA production run at 400 K and 25 kbar (never used in training; "
+        f"the training runs started from its last frame). For each snapshot, UMA and the student compute forces and stress on exactly the same structure. "
+        f"Left: 2,500 randomly chosen force components; typical forces are about {I['force_rms_true']:.1f} eV/Å, so the error is about "
+        f"{100*I['force_mae_meV']/1000/I['force_rms_true']:.1f}%. Right: the pressure of each snapshot from the interatomic forces "
+        f"(the virial part, without the kinetic term). On average the student's pressure is {I['p_bias']:.0f} bar higher than UMA's, "
+        f"{100*I['p_bias']/25000:.1f}% of the 25 kbar target.")
+    slo, shi = nice_range(S["uma"] + S["student"], 2000)
+    p["ANTMA_SHEAR"] = shear_fig(S, slo / 1000, shi / 1000, list(range(int(slo / 1000), int(shi / 1000) + 1, 2)))
+    um, sm = S["uma_mean"], S["student_mean"]
+    p["ANTMA_SHEAR_CAP"] = (
+        f"The last 10 ps of a 70 ps UMA shear run (10¹⁰ s⁻¹ at 25 kbar and 400 K), which the student never trained on. As for System 1, the student computed the stress on the sheared structures UMA produced. Points are snapshots 0.1 ps apart. "
+        f"The student's shear stress follows UMA's snapshot by snapshot (correlation {S['corr']:.3f}). "
+        f"Averaged over the window, UMA gives {fmt(um/1000,2)} kbar and the student {fmt(sm/1000,2)} kbar: the student "
+        f"{'underestimates' if abs(sm) < abs(um) else 'overestimates'} the shear stress by {100*abs(1-sm/um):.1f}%. Virial part of the stress.")
+    R = D["rdf"]
+    p["ANTMA_RDF"] = rdf_fig(R, [("C-C", "C–C", (1, 6)), ("C-O", "C–O", (1, 6)), ("O-H", "O–H", (1.5, 8)), ("O-O", "O–O", (2, 8))])
+    p["ANTMA_RDF_CAP"] = (
+        f"Radial distribution functions at 400 K and 25 kbar. UMA: the 1 ns production run (500–1000 ps, {R['n_uma']} snapshots 5 ps apart). "
+        f"Student: two 1 ns NPT runs (no shear) in LAMMPS from the production run's last frame, with different random starting velocities "
+        f"(100–1000 ps of each, {R['n_student']} snapshots in all). O atoms belong to maleic anhydride only (120 of the 1,320 atoms).")
+    rows = [("UMA 1 ns run (test)", *dn["uma_prod"], "--uma"), ("UMA 105 ps run (training)", *dn["uma_teacher_105ps"], "--uma"),
+            ("Student, run 1", *dn["student_r1"], "--stu"), ("Student, run 2", *dn["student_r2"], "--stu")]
+    lo, hi = nice_range([v - e for _, v, e, _ in rows] + [v + e for _, v, e, _ in rows], 0.002, 0.0005)
+    p["ANTMA_DENSITY"] = density_fig(rows, lo, hi, 0.001)
+    smean = (dn["student_r1"][0] + dn["student_r2"][0]) / 2; u = dn["uma_prod"][0]
+    p["ANTMA_DENSITY_CAP"] = (
+        f"NPT at 400 K and 25 kbar; points are averages over 100–1000 ps (105 ps run: 20–105 ps), bars ± one standard error. "
+        f"The two student runs differ only in their random starting velocities. The comparison is their mean against the independent 1 ns UMA run: "
+        f"{smean:.4f} vs {u:.4f} g/cm³ ({fmt(100*(smean/u-1),2)}%), in line with the student's slightly high pressure above. "
+        f"The 105 ps UMA run, which supplied training data, shows UMA's own run-to-run spread.")
+    sv = float(np.mean(D["speed"]["student_1gpu"])); uv = D["speed"]["uma_8gpu"]
+    p["ANTMA_SPEED"] = speed_fig([("UMA, 8 GPUs", uv, "--uma"), ("Student, 1 GPU", sv, "--stu")], 2 * np.ceil((max(sv, uv) + 0.6) / 2))
+    p["ANTMA_SPEEDUP"] = f"{8*sv/uv:.0f}×"
+    p["ANTMA_SPEED_CAP"] = (f"Both run in LAMMPS on NVIDIA H200 GPUs (1,320 atoms); student: mean of its two runs. "
+                            f"Per GPU, the student is about {8*sv/uv:.0f}× faster than UMA.")
+    p["ANTMA_DATAFIG"] = data_fig([
+        ("UMA, 25 kbar", "1 ns", [(1.0, "test")], "Test only: forces and pressure (201 snapshots), structure, density"),
+        ("UMA, 25 kbar", "105 ps", [(1.0, "train")], "Training: 2,000 snapshots + 2,000 perturbed copies"),
+        ("UMA, 15 kbar", "25 ps", [(1.0, "train")], "Training: 501 + 500"),
+        ("UMA, 35 kbar", "25 ps", [(1.0, "train")], "Training: 501 + 500"),
+        ("UMA, shear 10¹⁰ s⁻¹", "70 ps", [(60/70, "train"), (10/70, "test")], "Training: 0–60 ps (1,201 + 1,200). Test: 60–70 ps (100 snapshots)"),
+        ("Student MD, 25 kbar", "1 ns × 2", [(1.0, "stu")], "NPT, no shear; 2 runs, different starting velocities; vs the 1 ns UMA run"),
+    ], "hatch-antma")
+    box, ex, L, counts = system_pdbs(ANTMA_DATA, {1: "C", 2: "H", 3: "O"}, {"C": .76, "H": .31, "O": .66},
+                                     lambda c: "MAN" if c["O"] else "ANT")
+    assert counts == {"ANT": 40, "MAN": 40}, counts
+    return p, {"key": "antma", "boxL": L, "box": box,
+               "mols": [{"resn": "ANT", "color": "--ant", "pdb": ex["ANT"], "zoom": 1.2},
+                        {"resn": "MAN", "color": "--man", "pdb": ex["MAN"], "zoom": 1.5}]}
+
+
+def main():
+    s = (HERE / "template.html").read_text(encoding="utf-8")
+    parts = {k: (HERE / f"svg/{k.lower()}.svg").read_text(encoding="utf-8") for k in ("DIAGRAM", "ARCH", "PAINN", "UMA")}
+    antma_json, out = (Path(sys.argv[1]), Path(sys.argv[2])) if len(sys.argv) > 2 else (HERE / "data/antma.json", OUT)
+    p1, sys1 = cpd_parts(); p2, sys2 = antma_parts(antma_json)
+    parts.update(p1); parts.update(p2)
+    parts["SYSTEMS_JSON"] = json.dumps([sys1, sys2])
+    for k, v in parts.items():
+        assert s.count("{{" + k + "}}") >= 1, k
+        s = s.replace("{{" + k + "}}", v)
+    assert "{{" not in s, s[s.index("{{"):s.index("{{") + 40]
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(s)
+    print(f"wrote {out} ({len(s):,} bytes)")
+
+
+if __name__ == "__main__":
+    main()
