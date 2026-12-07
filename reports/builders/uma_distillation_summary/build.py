@@ -16,6 +16,10 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).parent
+NS_PER_DAY = 0.5 * 86400 / 1e6   # steps/s -> ns/day at 0.5 fs
+# 1-GPU size benchmark, System 1 at 1,360 atoms, steps/s: UMA (bench_fc226) and student (job 1253189, minimage)
+UMA_CPD_1GPU_SPS = 24.4
+STU_CPD_1GPU_SPS = 166.7
 OUT = HERE.parents[1] / "uma_distillation_summary.html"
 ANTMA_DATA = Path("C:/Users/nicho/Documents/Vision_hpclib/anthracene_ma_production/ant40_ma40/ant40_ma40_npt1ns.data")
 
@@ -229,7 +233,10 @@ def cpd_parts():
         "is sampling noise. The comparison is the mean of the two student runs against the independent 1 ns UMA run: 1.3565 vs 1.3572 g/cm³ (−0.05%). "
         "The 105 ps UMA run, which supplied training data, is shown only to give UMA's own run-to-run spread.")
     p["CPD_SPEED"] = speed_fig([("UMA, 8 GPUs", 2.45, "--uma"), ("Student, 1 GPU", 5.80, "--stu")], 6.5)
-    p["CPD_SPEED_CAP"] = "Both run in LAMMPS on NVIDIA H200 GPUs (1,360 atoms). Per GPU, the student is about 19× faster than UMA."
+    p["CPD_SPEED_CAP"] = (
+        "Production runs in LAMMPS on NVIDIA H200 GPUs (1,360 atoms). The student on 1 GPU is 2.4× faster than UMA on 8. "
+        "UMA gains little from extra GPUs at this size (8 GPUs run it only 2.1× faster than 1), so on equal hardware the gap is larger: "
+        f"in a size benchmark on 1 GPU each, the student ran {STU_CPD_1GPU_SPS} steps/s and UMA {UMA_CPD_1GPU_SPS} (about {STU_CPD_1GPU_SPS/UMA_CPD_1GPU_SPS:.0f}×).")
     p["CPD_DATAFIG"] = data_fig([
         ("UMA, 10 kbar", "1 ns", [(1.0, "test")], "Test only: forces and pressure (201 snapshots), structure, density"),
         ("UMA, 10 kbar", "105 ps", [(1.0, "train")], "Training: 2,000 snapshots + 2,000 perturbed copies"),
@@ -286,9 +293,13 @@ def antma_parts(path=HERE / "data/antma.json"):
         f"The 105 ps UMA run, which supplied training data, shows UMA's own run-to-run spread.")
     sv = float(np.mean(D["speed"]["student_1gpu"])); uv = D["speed"]["uma_8gpu"]
     p["ANTMA_SPEED"] = speed_fig([("UMA, 8 GPUs", uv, "--uma"), ("Student, 1 GPU", sv, "--stu")], 2 * np.ceil((max(sv, uv) + 0.6) / 2))
-    p["ANTMA_SPEEDUP"] = f"{8*sv/uv:.0f}×"
-    p["ANTMA_SPEED_CAP"] = (f"Both run in LAMMPS on NVIDIA H200 GPUs (1,320 atoms); student: mean of its two runs. "
-                            f"Per GPU, the student is about {8*sv/uv:.0f}× faster than UMA.")
+    uma1 = UMA_CPD_1GPU_SPS * NS_PER_DAY
+    p["ANTMA_SPEEDUP"] = f"{sv/uv:.1f}×"
+    p["ANTMA_SAMEGPU"] = f"{sv/uma1:.1f}×"
+    p["ANTMA_SPEED_CAP"] = (
+        f"Production runs in LAMMPS on NVIDIA H200 GPUs (1,320 atoms); student: mean of its two runs. "
+        f"The student on 1 GPU is {sv/uv:.1f}× faster than UMA on 8. UMA on 1 GPU was benchmarked only on System 1 "
+        f"({uma1:.2f} ns/day at 1,360 atoms); against that, the student is about {sv/uma1:.1f}× faster on equal hardware.")
     p["ANTMA_DATAFIG"] = data_fig([
         ("UMA, 25 kbar", "1 ns", [(1.0, "test")], "Test only: forces and pressure (201 snapshots), structure, density"),
         ("UMA, 25 kbar", "105 ps", [(1.0, "train")], "Training: 2,000 snapshots + 2,000 perturbed copies"),

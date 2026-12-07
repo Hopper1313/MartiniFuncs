@@ -185,7 +185,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 
 <!-- ============================================================ 1 CPD + N4T -->
 <details class="part" id="sys-cpd" open>
-  <summary><span class="eyebrow">System 1</span><h2>Cyclopentadiene + N-(p-tolyl)maleimide</h2><span class="sub">1,360 atoms · 300 K · 10 kbar · student 19× faster than UMA per GPU</span></summary>
+  <summary><span class="eyebrow">System 1</span><h2>Cyclopentadiene + N-(p-tolyl)maleimide</h2><span class="sub">1,360 atoms · 300 K · 10 kbar · student on 1 GPU 2.4× faster than UMA on 8</span></summary>
   <div class="body">
 
 <details class="sec" open>
@@ -231,7 +231,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 </details>
 
 <details class="sec" open>
-  <summary><span class="eyebrow">Results</span><h3>The student reproduces UMA at 19× lower cost per GPU</h3></summary>
+  <summary><span class="eyebrow">Results</span><h3>The student reproduces UMA about 7× faster on the same GPU</h3></summary>
   <div class="body">
   <p>Every comparison below uses test data that was kept out of training. The chart shows which UMA simulations trained the student and which test it.</p>
   <div class="panel">
@@ -291,7 +291,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 
 <!-- ============================================================ 2 ANTHRACENE + MA -->
 <details class="part" id="sys-antma" open>
-  <summary><span class="eyebrow">System 2</span><h2>Anthracene + maleic anhydride</h2><span class="sub">1,320 atoms · 400 K · 25 kbar · student {{ANTMA_SPEEDUP}} faster than UMA per GPU</span></summary>
+  <summary><span class="eyebrow">System 2</span><h2>Anthracene + maleic anhydride</h2><span class="sub">1,320 atoms · 400 K · 25 kbar · student on 1 GPU {{ANTMA_SPEEDUP}} faster than UMA on 8</span></summary>
   <div class="body">
 
 <details class="sec" open>
@@ -336,7 +336,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 </details>
 
 <details class="sec" open>
-  <summary><span class="eyebrow">Results</span><h3>The student reproduces UMA at {{ANTMA_SPEEDUP}} lower cost per GPU</h3></summary>
+  <summary><span class="eyebrow">Results</span><h3>The student reproduces UMA about {{ANTMA_SAMEGPU}} faster on the same GPU</h3></summary>
   <div class="body">
   <p>Every comparison below uses test data that was kept out of training. The chart shows which UMA simulations trained the student and which test it.</p>
   <div class="panel">
