@@ -33,8 +33,24 @@ def species_of(a):
     return [name[int(m)] for m in mol]
 
 
+def wrap_molecules(a):
+    """Shift each whole molecule by lattice vectors so its centre of mass lies inside the cell (periodic
+    directions only). MD leaves molecules wherever they drifted, often far outside the drawn cell."""
+    cell, pbc = a.cell.array, a.pbc
+    inv = np.linalg.inv(cell)
+    mol = a.arrays["mol_id"]
+    for m in np.unique(mol):
+        idx = mol == m
+        f = a[idx].get_center_of_mass() @ inv
+        shift = np.floor(f) * pbc
+        a.positions[idx] -= shift @ cell
+    return a
+
+
 def structure(path):
     a = read(path)
+    if a.pbc.any():
+        a = wrap_molecules(a)
     s = {"els": a.get_chemical_symbols(), "pos": [[R(x, 2) for x in p] for p in a.positions],
          "mol": [int(x) for x in a.arrays["mol_id"]],
          "species": species_of(a),
@@ -90,6 +106,15 @@ def collect(label, runs, out):
             run["blob"] = r.get("blob")
             run["gas_energies"] = r.get("gas_energies")
             run["intact_max_force"] = r.get("intact_max_force")
+            if (d / "pull_off_reinsert.json").exists():
+                re_rows = {x["molecule"]: x for x in json.loads((d / "pull_off_reinsert.json").read_text())["rows"]}
+                keys = ("adiabatic_reinserted_kJ_mol", "basin_shift_kJ_mol", "reinsert_ok", "reinsert_min_distance_start_A",
+                        "reinsert_molecule_shift_A", "reinsert_steps")
+                for row in run["pull_off"]:
+                    x = re_rows.get(row["molecule"])
+                    if x:
+                        row.update({k: (R(x[k], 3) if isinstance(x[k], float) else x[k]) for k in keys if k in x})
+                run["reinserted"] = True
         if (d / "job.log").exists():
             md, total, rate = live_md(d / "job.log")
             if not run.get("md"):

@@ -32,6 +32,15 @@ SPECIES = {"ant": "C14H10", "mal": "C4H2O3"}
 NAMES = {"C14H10": "anthracene", "C4H2O3": "maleic_anhydride"}
 
 
+def with_species(atoms):
+    """extxyz does not keep the per-atom species names; rebuild them from each molecule's formula."""
+    if "species" not in atoms.arrays:
+        mol = atoms.arrays["mol_id"]
+        name = {int(m): NAMES.get(atoms[mol == m].get_chemical_formula(mode="hill"), "") for m in np.unique(mol)}
+        atoms.new_array("species", np.array([name[int(m)] for m in mol]))
+    return atoms
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("out_root")
@@ -48,6 +57,8 @@ def main(argv=None):
     ap.add_argument("--cool-ps", type=float, default=20.0)
     ap.add_argument("--timestep-fs", type=float, default=1.0)
     ap.add_argument("--vacuum", type=float, default=20.0)
+    ap.add_argument("--hot-pressure-bar", type=float, default=1000.0,
+                    help="slab boxes: pressure while heating and hot, lowered to 1 bar while cooling (keeps maleic anhydride from boiling)")
     ap.add_argument("--min-exposure", type=float, default=0.10)
     ap.add_argument("--max-sites", type=int, default=None, help="pull off at most this many surface molecules (random subset)")
     ap.add_argument("--free-radius", type=float, default=12.0)
@@ -102,22 +113,30 @@ def main(argv=None):
     # 1-2: pack and melt-quench
     final = out / ("blob.extxyz" if args.geometry == "blob" else "slab.extxyz")
     if args.resume and final.exists():
-        atoms = read(final)
+        atoms = with_species(read(final))
         log(f"resuming from {final.name}")
     else:
-        tl = [templates[f] for f in formulas]
-        nl = [counts[f] for f in formulas]
-        names = [NAMES[f] for f in formulas]
-        if args.geometry == "blob":
-            packed = am.pack_blob(tl, nl, seed=args.seed, density_g_cm3=args.pack_density or 0.55, names=names)
+        ckpt = out / "md_checkpoint.npz"
+        if args.resume and ckpt.exists() and (out / "packed.extxyz").exists():
+            packed = with_species(read(out / "packed.extxyz"))   # the MD continues from the checkpoint; same start
+            log("reusing packed.extxyz; MD checkpoint found")
         else:
-            packed = am.pack_box(tl, nl, seed=args.seed, density_g_cm3=args.pack_density or 0.6, names=names)
-        write(out / "packed.extxyz", packed)
-        log(f"packed {len(packed)} atoms" + (f" in a sphere of radius {packed.info['sphere_radius']:.1f} A" if args.geometry == "blob"
-                                            else f" in a {packed.cell.lengths()[0]:.1f} A box"))
+            ckpt.unlink(missing_ok=True)
+            tl = [templates[f] for f in formulas]
+            nl = [counts[f] for f in formulas]
+            names = [NAMES[f] for f in formulas]
+            if args.geometry == "blob":
+                packed = am.pack_blob(tl, nl, seed=args.seed, density_g_cm3=args.pack_density or 0.55, names=names)
+            else:
+                packed = am.pack_box(tl, nl, seed=args.seed, density_g_cm3=args.pack_density or 0.6, names=names)
+            write(out / "packed.extxyz", packed)
+            log(f"packed {len(packed)} atoms at {packed.info['packing_density']:.3f} g/cm3"
+                + (f" in a sphere of radius {packed.info['sphere_radius']:.1f} A" if args.geometry == "blob"
+                   else f" in a {packed.cell.lengths()[0]:.1f} A box"))
         quenched, info = am.melt_quench(packed, calc_md, t_high=args.t_high, t_low=args.t_low, heat_ps=args.heat_ps,
                                         hold_ps=args.hold_ps, cool_ps=args.cool_ps, timestep_fs=args.timestep_fs,
-                                        fmax=args.fmax, steps=args.steps, seed=args.seed, log=log)
+                                        fmax=args.fmax, steps=args.steps, seed=args.seed, log=log, checkpoint=ckpt,
+                                        hot_pressure_bar=args.hot_pressure_bar if args.geometry == "slab" else None)
         res["melt_quench"] = info
         save()
         if args.geometry == "blob":

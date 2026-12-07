@@ -20,7 +20,10 @@ All energies are eV unless the key says kJ_mol.
 """
 from __future__ import annotations
 
+import json
+import os
 import time
+from pathlib import Path
 
 import numpy as np
 from ase import Atoms, units
@@ -112,29 +115,41 @@ def pack_blob(templates, counts, *, seed, density_g_cm3=0.55, min_distance=2.5, 
     return atoms
 
 
-def pack_box(templates, counts, *, seed, density_g_cm3=0.6, min_distance=2.5, names=None, max_attempts=20000):
+def pack_box(templates, counts, *, seed, density_g_cm3=0.6, min_distance=2.5, names=None, max_attempts=20000,
+             max_expansions=20):
     """Molecules placed at random in a periodic cube sized for density_g_cm3; molecules are kept whole
-    (positions not wrapped). Returns periodic Atoms with "mol_id" and "species"."""
-    rng = np.random.default_rng(seed)
+    (positions not wrapped). If random insertion stalls, the box grows by 5 % in volume and packing restarts
+    (up to max_expansions times; the NPT melt compresses it anyway). Returns periodic Atoms with "mol_id"
+    and "species"; info records the density actually used."""
     names = names or [t.get_chemical_formula(mode="hill") for t in templates]
-    L = (total_mass_amu(templates, counts) / (density_g_cm3 / 1.66053906660)) ** (1 / 3)
+    mass = total_mass_amu(templates, counts)
     cen = [_centered(t)[0] for t in templates]
-    placed, occupied = [], np.empty((0, 3))
-    for k in _order(counts, rng):
-        for _ in range(max_attempts):
-            xyz = cen[k] @ _rotation(rng).T + rng.uniform(size=3) * L
-            if len(occupied):
-                d = xyz[:, None] - occupied[None]
-                d -= L * np.round(d / L)
-                if np.min(np.sum(d ** 2, axis=-1)) < min_distance ** 2:
-                    continue
-            placed.append((k, xyz))
-            occupied = np.vstack([occupied, xyz])
+    density = density_g_cm3
+    for expansion in range(max_expansions + 1):
+        rng = np.random.default_rng(seed)
+        L = (mass / (density / 1.66053906660)) ** (1 / 3)
+        placed, occupied, ok = [], np.empty((0, 3)), True
+        for k in _order(counts, rng):
+            for _ in range(max_attempts):
+                xyz = cen[k] @ _rotation(rng).T + rng.uniform(size=3) * L
+                if len(occupied):
+                    d = xyz[:, None] - occupied[None]
+                    d -= L * np.round(d / L)
+                    if np.min(np.sum(d ** 2, axis=-1)) < min_distance ** 2:
+                        continue
+                placed.append((k, xyz))
+                occupied = np.vstack([occupied, xyz])
+                break
+            else:
+                ok = False
+                break
+        if ok:
             break
-        else:
-            raise RuntimeError(f"could not place molecule {len(placed) + 1}; lower density_g_cm3 or min_distance")
+        density /= 1.05
+    else:
+        raise RuntimeError(f"could not pack {sum(counts)} molecules; lower density_g_cm3 or min_distance")
     atoms = _assemble(placed, templates, names, pbc=True, cell=[L, L, L])
-    atoms.info.update(packing_density=density_g_cm3, seed=int(seed))
+    atoms.info.update(packing_density=float(density), seed=int(seed), expansions=expansion)
     return atoms
 
 
@@ -214,16 +229,23 @@ def max_force(atoms):
 
 def melt_quench(atoms, calculator, *, t_high=550.0, t_low=50.0, heat_ps=2.0, hold_ps=5.0, cool_ps=20.0,
                 timestep_fs=1.0, friction_per_fs=0.02, h_mass=2.0, wall_k=1.0, wall_margin=2.0,
-                pressure_bar=1.0, fmax=0.005, steps=20000, seed=0, log=None, every_ps=0.25, trajectory=None):
+                pressure_bar=1.0, hot_pressure_bar=None, fmax=0.005, steps=20000, seed=0, log=None, every_ps=0.25,
+                trajectory=None, checkpoint=None):
     """Melt-quench an amorphous structure; returns (minimized Atoms, info dict).
 
     Blobs (no periodicity) run NVT Langevin inside a SphericalWall (radius = packing radius + margin)
     so the hot liquid cannot evaporate, then the wall is removed and positions minimized. Periodic
-    boxes run Berendsen NPT at pressure_bar (the loose packing compresses while hot), then cell and
+    boxes run Berendsen NPT at pressure_bar (the loose packing compresses while hot); with hot_pressure_bar
+    they are held at that pressure while heating and hot, and the pressure is lowered linearly to
+    pressure_bar while cooling, so a liquid above its boiling point (maleic anhydride boils at about
+    475 K) stays condensed instead of foaming. Then cell and
     positions are relaxed together to zero stress (FrechetCellFilter, no symmetry).
     Hydrogens get h_mass (amu) during MD only, to keep 1 fs steps stable at high temperature; this
     changes dynamics, not the potential energy surface, and the minimized energies are unaffected.
     log(str) is called every every_ps with time, temperature, potential energy and (box) density.
+    checkpoint: a .npz path; the MD state (positions, momenta, cell, step, log rows) is written there every
+    every_ps, and if the file exists the MD continues from it instead of starting over (for jobs that hit
+    a time limit). Same inputs must be given on resume; the thermostat noise after a restart differs.
     """
     from ase.md.langevin import Langevin
     from ase.md.velocitydistribution import MaxwellBoltzmannDistribution, Stationary, ZeroRotation
@@ -263,7 +285,30 @@ def melt_quench(atoms, calculator, *, t_high=550.0, t_low=50.0, heat_ps=2.0, hol
     t0 = time.time()
     every = max(1, int(round(every_ps * 1000 / timestep_fs)))
     total = n_heat + n_hold + n_cool
-    stats = []
+    stats, start, t_prev = [], 0, 0.0
+    if checkpoint and Path(checkpoint).exists():
+        with np.load(checkpoint, allow_pickle=False) as f:
+            ck = {k: f[k] for k in f.files}
+        if len(ck["positions"]) != len(a) or int(ck["total"]) != total:
+            raise ValueError(f"checkpoint {checkpoint} does not match this run")
+        a.set_cell(ck["cell"])
+        a.positions[:] = ck["positions"]
+        a.set_momenta(ck["momenta"])
+        start = int(ck["step"])
+        stats = json.loads(str(ck["stats"]))
+        t_prev = float(ck["seconds"])
+        if not periodic:                       # fresh noise for the continued Langevin run
+            dyn = Langevin(a, dt, temperature_K=t_low, friction=friction_per_fs / units.fs,
+                           rng=np.random.default_rng([seed, start]))
+        if log:
+            log(f"MD resumed from {Path(checkpoint).name} at {start * timestep_fs / 1000:.2f} ps")
+
+    def save_checkpoint(step):
+        if checkpoint:
+            tmp = str(checkpoint) + ".tmp.npz"
+            np.savez(tmp, positions=a.positions, momenta=a.get_momenta(), cell=a.cell.array, step=step,
+                     total=total, stats=json.dumps(stats), seconds=t_prev + time.time() - t0)
+            os.replace(tmp, checkpoint)
 
     def target(i):
         if i < n_heat:
@@ -272,8 +317,15 @@ def melt_quench(atoms, calculator, *, t_high=550.0, t_low=50.0, heat_ps=2.0, hol
             return t_high
         return t_high + (t_low - t_high) * (i - n_heat - n_hold + 1) / max(n_cool, 1)
 
-    for i in range(total):
+    def target_p(i):
+        if i < n_heat + n_hold:
+            return hot_pressure_bar
+        return hot_pressure_bar + (pressure_bar - hot_pressure_bar) * (i - n_heat - n_hold + 1) / max(n_cool, 1)
+
+    for i in range(start, total):
         set_t(target(i))
+        if periodic and hot_pressure_bar is not None:
+            dyn.pressure = target_p(i) * units.bar     # set_pressure() is broken in some ASE versions; this is its target in ASE units
         dyn.run(1)
         if (i + 1) % every == 0 or i + 1 == total:
             T = a.get_temperature()
@@ -281,12 +333,16 @@ def melt_quench(atoms, calculator, *, t_high=550.0, t_low=50.0, heat_ps=2.0, hol
             row = {"t_ps": (i + 1) * timestep_fs / 1000, "T_target": target(i), "T": float(T), "E_pot": e}
             if periodic:
                 row["density_g_cm3"] = float(masses0.sum() / a.get_volume() * 1.66053906660)
+                if hot_pressure_bar is not None:
+                    row["P_target_bar"] = float(target_p(i))
             stats.append(row)
             if traj is not None:
                 traj.write(a)
+            save_checkpoint(i + 1)
             if log:
                 log(f"MD {row['t_ps']:6.2f}/{total * timestep_fs / 1000:.2f} ps: T {T:6.1f} K (target {row['T_target']:.0f}), "
                     f"E_pot {e:.3f} eV" + (f", density {row['density_g_cm3']:.3f} g/cm3" if periodic else "")
+                    + (f", P target {row['P_target_bar']:.0f} bar" if "P_target_bar" in row else "")
                     + f"  [{time.time() - t0:.0f} s]")
     if traj is not None:
         traj.close()
@@ -294,7 +350,9 @@ def melt_quench(atoms, calculator, *, t_high=550.0, t_low=50.0, heat_ps=2.0, hol
     a.set_masses(masses0)
     a.arrays.pop("momenta", None)
     a = _molecule_whole(a)
-    info = {"md": stats, "md_seconds": time.time() - t0, "periodic": periodic}
+    info = {"md": stats, "md_seconds": t_prev + time.time() - t0, "periodic": periodic}
+    if start:
+        info["md_resumed_at_step"] = start
     if periodic:
         from ase.filters import FrechetCellFilter
         from .bulk import _run

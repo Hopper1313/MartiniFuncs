@@ -1,4 +1,7 @@
+<!DOCTYPE html>
+<html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Amorphous Pull-off Energies</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -104,14 +107,14 @@ svg text { font-family: var(--font-body); }
 
   <section>
     <div class="head"><div class="eyebrow">Pull-off</div><h2>Pull-off energies from the pilot</h2>
-      <p class="note">Vertical: nothing relaxes after removal. Adiabatic: the molecule leaves as a relaxed gas molecule and molecules within 12 Å of the hole relax. Dashed lines are the crystal sublimation (lattice) energies, |E<sub>latt</sub>|, of each species with UMA-omc; removing a fully buried molecule costs about 2|E<sub>latt</sub>|.</p></div>
+      <p class="note">Vertical: nothing relaxes after removal. Relaxed (adiabatic): the molecule leaves as a relaxed gas molecule and molecules within 12 Å of the hole relax, measured against the lower of the original and the reinserted intact structure. Dashed lines are the crystal sublimation (lattice) energies, |E<sub>latt</sub>|, of each species with UMA-omc; removing a fully buried molecule costs about 2|E<sub>latt</sub>|.</p></div>
     <div class="callout" id="po-callout"></div>
     <div class="grid even">
       <div class="panel"><h3>Each site: vertical to adiabatic</h3><div id="po-strip"></div></div>
       <div class="panel"><h3>Energy against how exposed the molecule was</h3><div id="po-scatter"></div></div>
     </div>
     <div class="panel"><h3>Every pull-off</h3><div class="scroll"><table id="po-table"></table></div>
-      <p class="note">Exposure: solvent-accessible area as a fraction of the isolated molecule's. Max shift: the largest atom displacement in the hole relaxation; above 2 Å (red) neighbours moved into the hole or the structure rearranged.</p></div>
+      <p class="note">Exposure: solvent-accessible area as a fraction of the isolated molecule's. Max shift: the largest atom displacement in the hole relaxation; above 2 Å (red) neighbours moved into the hole or the glass rearranged. Intact shift: reinserted minus original intact energy (kJ/mol); negative means the glass found a lower arrangement, which the corrected value removes.</p></div>
   </section>
 
   <section>
@@ -119,7 +122,8 @@ svg text { font-family: var(--font-body); }
     <div class="grid">
       <div class="panel">
         <div class="controls"><div class="seg" id="pick-stage" role="group" aria-label="Stage"></div>
-          <label class="note"><input type="checkbox" id="show-surface"> highlight the molecules pulled off</label></div>
+          <label class="note"><input type="checkbox" id="show-surface"> highlight the molecules pulled off</label>
+          <label class="note"><input type="checkbox" id="show-images"> show periodic copies</label></div>
         <div class="viewer" id="v3d"><span class="tag" id="vtag"></span><span class="hint">drag to rotate · scroll to zoom</span></div>
         <div class="legend" id="legend"></div>
       </div>
@@ -160,7 +164,7 @@ const TAGS = Object.keys(D);
 const LATT = { anthracene: 107.42, maleic_anhydride: 76.35 };     // |E_latt| kJ/mol, UMA-omc tight cells
 const MOVED = 2.0;                                                   // max shift (A) beyond which the hole rearranged
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const ST = { tag: TAGS[0], stage: "quenched", surface: true };
+const ST = { tag: TAGS[0], stage: "quenched", surface: true, images: true };
 const tip = document.getElementById("tip");
 const showTip = (e, h) => { tip.innerHTML = h; tip.hidden = false; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (e.clientY + 14) + "px"; };
 const hideTip = () => { tip.hidden = true; };
@@ -168,7 +172,15 @@ const SPC = { anthracene: "--ant", maleic_anhydride: "--mal" };
 const SPN = { anthracene: "anthracene", maleic_anhydride: "maleic anhydride" };
 const label = r => [r.ant ? `${r.ant} anthracene` : "", r.mal ? `${r.mal} maleic anhydride` : ""].filter(Boolean).join(" + ");
 const pill = (cls, txt) => `<span class="pill ${cls}">${txt}</span>`;
-const ROWS = TAGS.flatMap(t => (D[t].pull_off || []).map(r => ({ ...r, tag: t, geometry: D[t].geometry, moved: r.max_displacement_A > MOVED })));
+const ROWS = TAGS.flatMap(t => (D[t].pull_off || []).map(r => {
+  const has = r.reinsert_ok !== undefined, ok = has && r.reinsert_ok && r.adiabatic_reinserted_kJ_mol != null;
+  const moved = r.max_displacement_A > MOVED;
+  // corrected: reinsertion reference used; collapsed: hole closed, no reliable relaxed value;
+  // clean / raw: no reinsertion run, hole relaxed less / more than 2 A
+  const status = has ? (ok ? "corrected" : "collapsed") : (moved ? "raw" : "clean");
+  const best = status === "corrected" ? r.adiabatic_reinserted_kJ_mol : status === "clean" ? r.adiabatic_kJ_mol : null;
+  return { ...r, tag: t, geometry: D[t].geometry, moved, status, best };
+}));
 
 function renderRuns() {
   let h = `<thead><tr><th>Run</th><th>Composition</th><th>Geometry</th><th class="num">Atoms</th><th>Melt-quench</th><th>Minimized</th><th>Surface</th><th>Pull-offs</th><th class="num">Wall time</th></tr></thead><tbody>`;
@@ -194,25 +206,41 @@ function renderRuns() {
 function renderCallout() {
   const el = document.getElementById("po-callout");
   if (!ROWS.length) { el.hidden = true; return; }
-  const series = [...new Set(ROWS.map(r => D[r.tag].series || ""))];
-  const line = sr => { const rr = ROWS.filter(r => (D[r.tag].series || "") === sr), mv = rr.filter(r => r.moved), neg = rr.filter(r => r.adiabatic_kJ_mol < 0);
-    return `<li><b>${sr || "runs"}:</b> ${mv.length} of ${rr.length} hole relaxations rearranged the glass (an atom moved more than 2 Å); adiabatic energies ${Math.min(...rr.map(r => r.adiabatic_kJ_mol)).toFixed(0)} to ${Math.max(...rr.map(r => r.adiabatic_kJ_mol)).toFixed(0)} kJ/mol${neg.length ? `, ${neg.length} of them negative` : ""}.</li>`; };
-  el.innerHTML = `<h3>Relaxing the hole is not measuring the pull-off energy</h3>
-    <ul style="margin:0;padding-left:18px;display:grid;gap:4px">${series.map(line).join("")}</ul>
-    <p>A slower anneal and fully converged minimizations did not help: after a molecule is removed, the glass around the hole relaxes into a lower-energy arrangement, releasing up to ${Math.abs(Math.min(...ROWS.map(r => r.relaxation_kJ_mol))).toFixed(0)} kJ/mol, comparable to or larger than the binding energy itself. That energy belongs to the glass, not to the departing molecule. The vertical energies are not affected and behave consistently.</p>`;
+  const corr = ROWS.filter(r => r.status === "corrected"), col = ROWS.filter(r => r.status === "collapsed");
+  const raw = ROWS.filter(r => r.status === "raw" || r.status === "clean");
+  const rng = sp => { const v = ROWS.filter(r => r.best != null && r.species === sp).map(r => r.best); return v.length ? `${Math.min(...v).toFixed(0)}–${Math.max(...v).toFixed(0)}` : "–"; };
+  const lower = corr.filter(r => r.basin_shift_kJ_mol < -0.5);
+  el.innerHTML = `<h3>Relaxed pull-off energies, corrected for the glass rearranging</h3>
+    <p>Removing a molecule lets the glass around the hole slide into a lower-energy packing; that released energy belongs to the glass, not to the molecule. The relaxed (adiabatic) energy is therefore measured against the <b>reinserted</b> structure: the molecule is put back into the relaxed hole, that region is minimized again, and the lower of the two intact energies is the reference.</p>
+    <ul style="margin:0;padding-left:18px;display:grid;gap:4px">
+      <li><b>${corr.length} sites corrected</b>, none negative: anthracene ${rng("anthracene")} kJ/mol, maleic anhydride ${rng("maleic_anhydride")} kJ/mol. At ${lower.length} of them the reinserted structure was lower than the original, by up to ${Math.abs(Math.min(0, ...corr.map(r => r.basin_shift_kJ_mol))).toFixed(0)} kJ/mol: the glass's own rearrangement, now removed.</li>
+      ${col.length ? `<li><b>${col.length} sites could not be corrected:</b> the hole closed so far that the molecule overlaps its neighbours when put back (closest contact ${Math.min(...col.map(r => r.reinsert_min_distance_start_A)).toFixed(1)}–${Math.max(...col.map(r => r.reinsert_min_distance_start_A)).toFixed(1)} Å). They are mostly partly buried molecules (exposure ${Math.min(...col.map(r => r.exposure)).toFixed(2)}–${Math.max(...col.map(r => r.exposure)).toFixed(2)}), so the relaxed distribution under-represents buried sites; their vertical energies are still valid.</li>` : ""}
+      ${raw.length ? `<li><b>${raw.length} sites</b> from pilot 2's porous slab were not redone and are shown uncorrected; that slab is not usable either way.</li>` : ""}
+    </ul>`;
 }
+const SYM = { corrected: "● relaxed, corrected", clean: "● relaxed (hole moved < 2 Å)", collapsed: "✕ hole collapsed: no relaxed value", raw: "◆ relaxed, uncorrected, rearranged" };
+function mark(r, x, y, c, surf, tipTxt) {
+  const flag = css("--flag"), grey = css("--muted");
+  if (r.status === "corrected" || r.status === "clean") return `<circle cx="${x}" cy="${y}" r="4.5" fill="${c}" stroke="${surf}" stroke-width="1.5" data-t="${tipTxt}"/>`;
+  if (r.status === "raw") return `<path d="M${x - 5},${y} L${x},${y - 5} L${x + 5},${y} L${x},${y + 5}Z" fill="${flag}" stroke="${surf}" stroke-width="1" data-t="${tipTxt}"/>`;
+  return `<path d="M${x - 4},${y - 4} L${x + 4},${y + 4} M${x - 4},${y + 4} L${x + 4},${y - 4}" stroke="${grey}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="6" fill="transparent" data-t="${tipTxt}"/>`;
+}
+const tipOf = r => `${r.tag}, molecule ${r.molecule} (${SPN[r.species]})<br>vertical ${r.vertical_kJ_mol.toFixed(1)} kJ/mol` +
+  (r.status === "corrected" ? `<br>relaxed, corrected ${r.adiabatic_reinserted_kJ_mol.toFixed(1)} kJ/mol (uncorrected ${r.adiabatic_kJ_mol.toFixed(1)})` :
+   r.status === "collapsed" ? `<br>hole collapsed; the uncorrected ${r.adiabatic_kJ_mol.toFixed(1)} kJ/mol is not meaningful` :
+   `<br>relaxed ${r.adiabatic_kJ_mol.toFixed(1)} kJ/mol`) + `<br>exposure ${(100 * r.exposure).toFixed(0)} %, max shift ${r.max_displacement_A.toFixed(1)} Å`;
 function strip() {
   const el = document.getElementById("po-strip");
   if (!ROWS.length) { el.innerHTML = `<div class="empty"><b>No pull-off energies yet.</b></div>`; return; }
   const groups = TAGS.flatMap(t => [...new Set((D[t].pull_off || []).map(r => r.species))].map(sp => ({ t, sp })));
   const W = 600, rowH = 40, H = 34 + rowH * groups.length + 34, xl = 190;
-  const vals = ROWS.flatMap(r => [r.adiabatic_kJ_mol, r.vertical_kJ_mol]);
-  const x0 = 0, x1 = Math.ceil(Math.max(...vals) / 20) * 20, X = v => xl + (v - x0) / (x1 - x0) * (W - xl - 14);
-  const ink = css("--muted"), line = css("--line"), fg = css("--ink"), surf = css("--panel"), flag = css("--flag");
+  const vals = ROWS.flatMap(r => [r.vertical_kJ_mol, r.best ?? r.adiabatic_kJ_mol]);
+  const x0 = Math.min(0, ...vals), x1 = Math.ceil(Math.max(...vals) / 20) * 20, X = v => xl + (v - x0) / (x1 - x0) * (W - xl - 14);
+  const ink = css("--muted"), line = css("--line"), fg = css("--ink"), surf = css("--panel");
   let s = "";
-  for (let v = 0; v <= x1; v += 20) s += `<line x1="${X(v)}" x2="${X(v)}" y1="20" y2="${H - 34}" stroke="${line}"/><text x="${X(v)}" y="${H - 18}" font-size="11" text-anchor="middle" fill="${ink}">${v}</text>`;
+  for (let v = Math.ceil(x0 / 20) * 20; v <= x1; v += 20) s += `<line x1="${X(v)}" x2="${X(v)}" y1="20" y2="${H - 34}" stroke="${line}"/><text x="${X(v)}" y="${H - 18}" font-size="11" text-anchor="middle" fill="${ink}">${v}</text>`;
   for (const [sp, v] of Object.entries(LATT)) if (ROWS.some(r => r.species === sp)) {
-    const right = sp === "anthracene";      // anthracene's line is the higher one: label it on its right, maleic anhydride's on its left
+    const right = sp === "anthracene";
     s += `<line x1="${X(v)}" x2="${X(v)}" y1="16" y2="${H - 34}" stroke="${css(SPC[sp])}" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${X(v) + (right ? 4 : -4)}" y="12" font-size="10" text-anchor="${right ? "start" : "end"}" fill="${css(SPC[sp])}">|E_latt| ${SPN[sp]}</text>`;
   }
   s += `<text x="${(xl + W) / 2}" y="${H - 2}" font-size="12" text-anchor="middle" fill="${ink}">kJ/mol</text>`;
@@ -220,45 +248,46 @@ function strip() {
     const y = 34 + rowH * k + rowH / 2, c = css(SPC[g.sp]);
     s += `<text x="${xl - 8}" y="${y - 2}" font-size="11" text-anchor="end" fill="${fg}">${g.t.replace(/_s0$/, "").replace("pilot ", "p")}</text><text x="${xl - 8}" y="${y + 11}" font-size="10" text-anchor="end" fill="${ink}">${SPN[g.sp]}</text>`;
     ROWS.filter(r => r.tag === g.t && r.species === g.sp).forEach((r, i) => {
-      const yy = y + ((i % 4) - 1.5) * 5, xa = X(r.adiabatic_kJ_mol), xv = X(r.vertical_kJ_mol);
-      const tipTxt = `${r.tag}, molecule ${r.molecule} (${SPN[r.species]})<br>vertical ${r.vertical_kJ_mol.toFixed(1)}, adiabatic ${r.adiabatic_kJ_mol.toFixed(1)} kJ/mol<br>exposure ${(100 * r.exposure).toFixed(0)} %, max shift ${r.max_displacement_A.toFixed(1)} Å${r.moved ? " (rearranged)" : ""}`;
-      s += `<line x1="${xv}" x2="${xa}" y1="${yy}" y2="${yy}" stroke="${r.moved ? flag : c}" stroke-width="1.2" stroke-opacity="0.6" ${r.moved ? 'stroke-dasharray="3 2"' : ""}/>`;
-      s += `<circle cx="${xv}" cy="${yy}" r="4" fill="${surf}" stroke="${c}" stroke-width="1.6" data-t="${tipTxt}"/>`;
-      s += r.moved ? `<path d="M${xa - 5},${yy} L${xa},${yy - 5} L${xa + 5},${yy} L${xa},${yy + 5}Z" fill="${flag}" stroke="${surf}" stroke-width="1" data-t="${tipTxt}"/>`
-                   : `<circle cx="${xa}" cy="${yy}" r="4.5" fill="${c}" stroke="${surf}" stroke-width="1.5" data-t="${tipTxt}"/>`;
+      const yy = y + ((i % 4) - 1.5) * 5, xv = X(r.vertical_kJ_mol), t = tipOf(r);
+      if (r.status === "collapsed") { s += `<circle cx="${xv}" cy="${yy}" r="4" fill="${surf}" stroke="${c}" stroke-width="1.6" data-t="${t}"/>` + mark(r, xv + 10, yy, c, surf, t); return; }
+      const xa = X(r.best ?? r.adiabatic_kJ_mol);
+      s += `<line x1="${xv}" x2="${xa}" y1="${yy}" y2="${yy}" stroke="${c}" stroke-width="1.2" stroke-opacity="0.55"/>`;
+      s += `<circle cx="${xv}" cy="${yy}" r="4" fill="${surf}" stroke="${c}" stroke-width="1.6" data-t="${t}"/>` + mark(r, xa, yy, c, surf, t);
     });
   });
-  el.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vertical and adiabatic pull-off energy of each site">${s}</svg>
-    <div class="legend"><span>○ vertical</span><span>● adiabatic</span><span style="color:var(--flag)">◆ adiabatic, hole rearranged (shift &gt; 2 Å)</span><span>line: relaxation from vertical to adiabatic</span></div>`;
+  el.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vertical and relaxed pull-off energy of each site">${s}</svg>
+    <div class="legend"><span>○ vertical</span>${[...new Set(ROWS.map(r => r.status))].map(k => `<span${k === "raw" ? ' style="color:var(--flag)"' : ""}>${SYM[k]}</span>`).join("")}<span>line: vertical to relaxed</span></div>`;
   el.querySelectorAll("[data-t]").forEach(c => { c.addEventListener("mousemove", e => showTip(e, c.dataset.t)); c.addEventListener("mouseleave", hideTip); });
 }
 function scatter() {
   const el = document.getElementById("po-scatter");
   if (!ROWS.length) { el.innerHTML = `<div class="empty"><b>No pull-off energies yet.</b></div>`; return; }
   const W = 520, H = 340, m = { l: 50, r: 14, t: 14, b: 42 };
-  const ys = ROWS.flatMap(r => [r.adiabatic_kJ_mol, r.vertical_kJ_mol]), y1 = Math.ceil(Math.max(...ys) / 20) * 20, x1 = Math.ceil(Math.max(...ROWS.map(r => r.exposure)) * 10) / 10;
+  const ys = ROWS.flatMap(r => [r.vertical_kJ_mol, r.best ?? 0]), y1 = Math.ceil(Math.max(...ys) / 20) * 20, x1 = Math.ceil(Math.max(...ROWS.map(r => r.exposure)) * 10) / 10;
   const X = v => m.l + v / x1 * (W - m.l - m.r), Y = v => H - m.b - v / y1 * (H - m.t - m.b);
-  const ink = css("--muted"), line = css("--line"), surf = css("--panel"), flag = css("--flag");
+  const ink = css("--muted"), line = css("--line"), surf = css("--panel");
   let s = "";
   for (let v = 0; v <= y1; v += 20) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${line}"/><text x="${m.l - 6}" y="${Y(v) + 4}" font-size="11" text-anchor="end" fill="${ink}">${v}</text>`;
   for (let v = 0; v <= x1 + 1e-9; v += 0.1) s += `<text x="${X(v)}" y="${H - m.b + 16}" font-size="11" text-anchor="middle" fill="${ink}">${(100 * v).toFixed(0)}</text>`;
   s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 6}" font-size="12" text-anchor="middle" fill="${ink}">exposure (% of the isolated molecule's surface)</text><text transform="translate(13 ${(H - m.b + m.t) / 2}) rotate(-90)" font-size="12" text-anchor="middle" fill="${ink}">kJ/mol</text>`;
   for (const [sp, v] of Object.entries(LATT)) if (ROWS.some(r => r.species === sp)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css(SPC[sp])}" stroke-dasharray="5 4" stroke-width="1.3"/>`;
   for (const r of ROWS) {
-    const c = css(SPC[r.species]), x = X(r.exposure), tipTxt = `${r.tag}, molecule ${r.molecule}: vertical ${r.vertical_kJ_mol.toFixed(1)}, adiabatic ${r.adiabatic_kJ_mol.toFixed(1)} kJ/mol, exposure ${(100 * r.exposure).toFixed(0)} %${r.moved ? " (rearranged)" : ""}`;
-    s += `<circle cx="${x}" cy="${Y(r.vertical_kJ_mol)}" r="4" fill="${surf}" stroke="${c}" stroke-width="1.6" data-t="${tipTxt}"/>`;
-    s += r.moved ? `<path d="M${x - 5},${Y(r.adiabatic_kJ_mol)} l5,-5 l5,5 l-5,5Z" fill="${flag}" stroke="${surf}" data-t="${tipTxt}"/>`
-                 : `<circle cx="${x}" cy="${Y(r.adiabatic_kJ_mol)}" r="4.5" fill="${c}" stroke="${surf}" stroke-width="1.5" data-t="${tipTxt}"/>`;
+    const c = css(SPC[r.species]), x = X(r.exposure), t = tipOf(r);
+    s += `<circle cx="${x}" cy="${Y(r.vertical_kJ_mol)}" r="4" fill="${surf}" stroke="${c}" stroke-width="1.6" data-t="${t}"/>`;
+    if (r.best != null) s += mark(r, x, Y(r.best), c, surf, t);
   }
   el.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pull-off energy against exposure">${s}</svg>
-    <div class="legend"><span><span class="sw" style="background:var(--ant)"></span>anthracene</span><span><span class="sw" style="background:var(--mal)"></span>maleic anhydride</span><span>○ vertical · ● adiabatic · <span style="color:var(--flag)">◆ rearranged</span></span><span>dashed: |E_latt|</span></div>
-    <p class="note">Vertical energies fall as exposure rises, as they should: the more of a molecule faces vacuum, the fewer neighbours hold it.</p>`;
+    <div class="legend"><span><span class="sw" style="background:var(--ant)"></span>anthracene</span><span><span class="sw" style="background:var(--mal)"></span>maleic anhydride</span><span>○ vertical · ● relaxed (corrected)</span><span>dashed: |E_latt|</span></div>
+    <p class="note">Both fall as exposure rises: the more of a molecule faces vacuum, the fewer neighbours hold it. Collapsed-hole sites have no relaxed point here.</p>`;
   el.querySelectorAll("[data-t]").forEach(c => { c.addEventListener("mousemove", e => showTip(e, c.dataset.t)); c.addEventListener("mouseleave", hideTip); });
 }
 function poTable() {
   const el = document.getElementById("po-table");
-  el.innerHTML = `<thead><tr><th>Run</th><th class="num">Molecule</th><th>Species</th><th class="num">Exposure</th><th class="num">Neighbours</th><th class="num">Vertical</th><th class="num">Adiabatic</th><th class="num">Relaxation</th><th class="num">Max shift (Å)</th><th class="num">Steps</th></tr></thead><tbody>` +
-    ROWS.map(r => `<tr><td><code>${r.tag}</code></td><td class="num">${r.molecule}</td><td>${SPN[r.species]}</td><td class="num">${(100 * r.exposure).toFixed(0)} %</td><td class="num">${r.n_neighbours}</td><td class="num">${r.vertical_kJ_mol.toFixed(1)}</td><td class="num${r.moved ? " bad" : ""}">${r.adiabatic_kJ_mol.toFixed(1)}</td><td class="num">${r.relaxation_kJ_mol.toFixed(1)}</td><td class="num${r.moved ? " bad" : ""}">${r.max_displacement_A.toFixed(2)}</td><td class="num">${r.steps}</td></tr>`).join("") + "</tbody>";
+  const cell = (v, cls = "") => `<td class="num${cls}">${v}</td>`;
+  el.innerHTML = `<thead><tr><th>Run</th><th class="num">Molecule</th><th>Species</th><th class="num">Exposure</th><th class="num">Vertical</th><th class="num">Relaxed, uncorrected</th><th class="num">Max shift (Å)</th><th class="num">Intact shift on reinsertion</th><th class="num">Relaxed, corrected</th></tr></thead><tbody>` +
+    ROWS.map(r => `<tr><td><code>${r.tag}</code></td>${cell(r.molecule)}<td>${SPN[r.species]}</td>${cell((100 * r.exposure).toFixed(0) + " %")}${cell(r.vertical_kJ_mol.toFixed(1))}${cell(r.adiabatic_kJ_mol.toFixed(1), r.moved ? " bad" : "")}${cell(r.max_displacement_A.toFixed(2), r.moved ? " bad" : "")}` +
+      (r.status === "corrected" ? cell(r.basin_shift_kJ_mol.toFixed(1)) + cell(r.adiabatic_reinserted_kJ_mol.toFixed(1)) :
+       r.status === "collapsed" ? cell("–") + `<td class="num" style="color:var(--muted)">hole collapsed</td>` : cell("–") + cell("not redone")) + `</tr>`).join("") + "</tbody>";
 }
 
 /* ---------- structure ---------- */
@@ -302,6 +331,20 @@ function renderStage() {
     return c;
   };
   m.setStyle({}, { stick: { radius: 0.12, colorfunc: col }, sphere: { scale: 0.18, colorfunc: col } });
+  if (s.cell && ST.images) {
+    // neighbouring periodic copies along a and b, drawn thin and faded (a slab has vacuum along c; for a box,
+    // copies on all six sides hide the cell itself)
+    const [a, b, c] = s.cell, lines = [];
+    const bg = css("--soft"), shifts = [];
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const k of [0]) if (i || j || k) shifts.push([i, j, k]);
+    for (const [i, j, k] of shifts) {
+      const d = [0, 1, 2].map(x => i * a[x] + j * b[x] + k * c[x]);
+      s.els.forEach((e, n) => lines.push(`${e} ${s.pos[n][0] + d[0]} ${s.pos[n][1] + d[1]} ${s.pos[n][2] + d[2]}`));
+    }
+    const im = V.addModel(`${lines.length}\n\n` + lines.join("\n"), "xyz");
+    const n0 = s.els.length;
+    im.setStyle({}, { stick: { radius: 0.06, colorfunc: at => mix(col({ index: at.index % n0 }), bg, 0.6) } });
+  }
   if (s.cell) {
     const [a, b, c] = s.cell, add = (u, v) => u.map((x, i) => x + v[i]), sc = (u, k) => u.map(x => x * k);
     const corner = (i, j, k) => add(add(sc(a, i), sc(b, j)), sc(c, k));
@@ -317,6 +360,7 @@ function renderStage() {
   document.getElementById("legend").innerHTML = (r.ant ? `<span><span class="sw" style="background:${ant}"></span>anthracene</span>` : "") +
     (r.mal ? `<span><span class="sw" style="background:${mal}"></span>maleic anhydride (oxygen redder)</span>` : "") +
     (pulled.size ? "<span>faded: molecules not pulled off</span>" : "") +
+    (s.cell && ST.images ? `<span>thin: periodic copies along a and b</span>` : "") +
     (s.cell ? "<span>grey box: periodic cell</span>" : ST.stage === "packed" ? "<span>faint sphere: packing sphere (wall during MD)</span>" : "");
   const facts = [["Molecules", nmol], ["Atoms", s.els.length]];
   if (s.packing_density && ST.stage === "packed") facts.push(["Packing density", s.packing_density.toFixed(2) + " g/cm³"]);
@@ -331,6 +375,8 @@ function renderStage() {
   document.getElementById("stage-note").textContent = ST.stage === "packed"
     ? "The random starting structure, before any MD. It is deliberately loose so the melt can rearrange it freely."
     : ST.stage === "quenched" ? `After heating, cooling and minimization with UMA-omc${r.minimize && r.minimize.minimized_converged === false ? " (the minimization stopped at its step limit before reaching 0.005 eV/Å)" : ""}.` : "The box opened along z, atoms relaxed; pull-offs are from its top surface.";
+  const ci = document.getElementById("show-images");
+  ci.disabled = !s.cell; ci.checked = ST.images && !!s.cell;
   const cb = document.getElementById("show-surface");
   cb.disabled = !(r.pull_off && r.pull_off.length); cb.checked = ST.surface;
 }
@@ -362,6 +408,7 @@ function renderMD() {
 
 function renderAll() { renderRuns(); renderStage(); renderMD(); }
 document.getElementById("show-surface").addEventListener("change", e => { ST.surface = e.target.checked; renderStage(); });
+document.getElementById("show-images").addEventListener("change", e => { ST.images = e.target.checked; renderStage(); });
 function renderPO() { renderCallout(); strip(); scatter(); poTable(); }
 if (!D[ST.tag].stages.quenched) ST.stage = "packed";
 renderAll(); renderPO();
@@ -369,3 +416,4 @@ const rerender = () => { renderAll(); renderPO(); };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerender);
 new MutationObserver(rerender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 </script>
+</html>

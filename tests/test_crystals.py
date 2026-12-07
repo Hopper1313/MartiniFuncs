@@ -753,11 +753,57 @@ class AmorphousTests(unittest.TestCase):
         out2, info2 = am.melt_quench(box, EMT(), t_high=300, heat_ps=0.005, hold_ps=0.005, cool_ps=0.005,
                                      fmax=0.5, steps=20, every_ps=0.005)
         self.assertTrue(info2["periodic"])
+        out3, info3 = am.melt_quench(box, EMT(), t_high=300, heat_ps=0.005, hold_ps=0.005, cool_ps=0.005,
+                                     fmax=0.5, steps=20, every_ps=0.005, hot_pressure_bar=1000.0)
+        p = [row["P_target_bar"] for row in info3["md"]]
+        self.assertAlmostEqual(p[0], 1000.0)                  # held while hot ...
+        self.assertAlmostEqual(p[-1], 1.0)                    # ... lowered to 1 bar by the end of cooling
         self.assertIn("density_g_cm3", info2)
         slab = am.amorphous_slab(out2, vacuum=10.0)
         self.assertAlmostEqual(slab.cell.lengths()[2], out2.cell.lengths()[2] + 10.0, places=6)
         z = slab.positions[:, 2]
         self.assertTrue(z.min() > 0 and z.max() < slab.cell.lengths()[2])
+
+    def test_box_packing_loosens_when_too_dense(self):
+        from MartiniFuncs.crystals import amorphous as am
+        t = self.templates()
+        box = am.pack_box(t, [6, 4], seed=3, density_g_cm3=1.2, min_distance=2.0, names=["benzene", "methane"])
+        self.assertGreater(box.info["expansions"], 0)
+        self.assertLess(box.info["packing_density"], 1.2)
+        self.assertEqual(len(np.unique(box.arrays["mol_id"])), 10)
+
+    def test_melt_quench_checkpoint_resume(self):
+        import tempfile
+        from pathlib import Path
+        from ase.calculators.emt import EMT
+        from MartiniFuncs.crystals import amorphous as am
+        t = self.templates()
+        box = am.pack_box(t, [2, 2], seed=0, density_g_cm3=0.3, names=["benzene", "methane"])
+        kw = dict(t_high=300, heat_ps=0.004, hold_ps=0.004, cool_ps=0.004, fmax=0.5, steps=5, every_ps=0.002,
+                  hot_pressure_bar=1000.0)
+        with tempfile.TemporaryDirectory() as d:
+            ck = Path(d) / "md.npz"
+            full, info_full = am.melt_quench(box, EMT(), checkpoint=ck, **kw)
+            self.assertTrue(ck.exists())
+            self.assertNotIn("md_resumed_at_step", info_full)
+            with np.load(ck) as f:
+                self.assertEqual(int(f["step"]), int(f["total"]))
+            ck.unlink()
+            calls = []
+
+            def log(msg):                            # stop after the 4th MD report, as a time limit would
+                if msg.startswith("MD "):
+                    calls.append(msg)
+                    if len(calls) == 4:
+                        raise KeyboardInterrupt
+            with self.assertRaises(KeyboardInterrupt):
+                am.melt_quench(box, EMT(), checkpoint=ck, log=log, **kw)
+            with np.load(ck) as f:
+                self.assertEqual(int(f["step"]), 8)       # 4 reports x 2 fs
+            out, info = am.melt_quench(box, EMT(), checkpoint=ck, **kw)
+            self.assertEqual(info["md_resumed_at_step"], 8)
+            self.assertEqual([r["t_ps"] for r in info["md"]], [r["t_ps"] for r in info_full["md"]])
+            self.assertEqual(len(out), len(box))
 
     def test_pull_off_energy_bookkeeping(self):
         from ase.calculators.emt import EMT
