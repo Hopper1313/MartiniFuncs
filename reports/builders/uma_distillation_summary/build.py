@@ -317,12 +317,98 @@ def antma_parts(path=HERE / "data/antma.json"):
                         {"resn": "MAN", "color": "--man", "pdb": ex["MAN"], "zoom": 1.5}]}
 
 
+# ---------------------------------------------------------------- Speed vs system size (1-GPU benchmarks)
+def scaling_fig(series):
+    """Log-log ns/day vs atoms. series: (label, [(atoms, ns/day)], colour var, dashed, marker 'o'|'s'|'oo' (hollow))."""
+    W, H, L, T, Rr, B = 900, 400, 70, 14, 720, 350
+    x0, x1, y0, y1 = np.log10(1000), np.log10(100000), np.log10(0.1), np.log10(10)
+    X = lambda v: L + (np.log10(v) - x0) / (x1 - x0) * (Rr - L); Y = lambda v: B - (np.log10(v) - y0) / (y1 - y0) * (B - T)
+    o = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="min-width:640px" role="img" aria-label="Simulation speed against number of atoms, student and UMA">']
+    xt = [1000, 3000, 10000, 30000, 100000]; yt = [0.1, 0.3, 1, 3, 10]
+    for v in xt:
+        o.append(f'<line x1="{X(v):.1f}" y1="{T}" x2="{X(v):.1f}" y2="{B}" stroke="var(--line)"/>')
+        o.append(f'<text x="{X(v):.1f}" y="{B+16}" font-size="11.5" text-anchor="middle" fill="var(--muted)">{v:,}</text>')
+    for v in yt:
+        o.append(f'<line x1="{L}" y1="{Y(v):.1f}" x2="{Rr}" y2="{Y(v):.1f}" stroke="var(--line)"/>')
+        o.append(f'<text x="{L-6}" y="{Y(v)+4:.1f}" font-size="11.5" text-anchor="end" fill="var(--muted)">{v:g}</text>')
+    o.append(f'<text x="{(L+Rr)/2:.1f}" y="{B+38}" font-size="12.5" text-anchor="middle" fill="var(--muted)">atoms in the box (log scale)</text>')
+    o.append(f'<text transform="translate({L-44},{(T+B)/2:.1f}) rotate(-90)" font-size="12.5" text-anchor="middle" fill="var(--muted)">ns of MD per day (log scale)</text>')
+    for lab, pts, c, dash, mk, (dx, dy, anc) in series:
+        pl = " ".join(f"{X(n):.1f},{Y(v):.1f}" for n, v in pts); da = ' stroke-dasharray="6 4"' if dash else ""
+        o.append(f'<polyline points="{pl}" fill="none" stroke="var({c})" stroke-width="2"{da} stroke-linejoin="round"/>')
+        for n, v in pts:
+            if mk == "s":
+                o.append(f'<rect x="{X(n)-4.5:.1f}" y="{Y(v)-4.5:.1f}" width="9" height="9" fill="var({c})" stroke="var(--panel)" stroke-width="1.5"/>')
+            else:
+                fill = "var(--panel)" if mk == "oo" else f"var({c})"
+                o.append(f'<circle cx="{X(n):.1f}" cy="{Y(v):.1f}" r="{5 if mk == "oo" else 4.5}" fill="{fill}" stroke="var({c})" stroke-width="{2 if mk == "oo" else 1.5}"/>')
+        n, v = pts[-1]
+        o.append(f'<text x="{X(n)+dx:.1f}" y="{Y(v)+dy:.1f}" font-size="12" text-anchor="{anc}" fill="var(--ink)">{lab}</text>')
+    return o, X, Y
+
+
+def scaling_parts(path=HERE / "data/scaling.json"):
+    D = json.load(open(path)); reps = D["reps"]
+    mult = [int(np.prod([int(k) for k in r.split("x")])) for r in reps]
+    S1, S2, U = D["student"]["sys1"], D["student"]["sys2"], D["uma_sys1"]
+    ns = lambda sps: sps * NS_PER_DAY
+
+    def auto(S):   # production --nblist auto: minimage up to 4,000 atoms, cell above
+        return [(S["base"] * m, S["minimage" if S["base"] * m <= 4000 else "cell"]["sps"][i]) for i, m in enumerate(mult)]
+    a1, a2 = auto(S1), auto(S2)
+    u1 = [(1360 * m, v) for m, v in zip(mult, U["gpu1"]) if v]; u8 = [(1360 * m, v) for m, v in zip(mult, U["gpu8"]) if v]
+    o, X, Y = scaling_fig([
+        ("UMA, 8 GPUs", [(n, ns(v)) for n, v in u8], "--uma", False, "s", (0, 22, "middle")),
+        ("UMA, 1 GPU", [(n, ns(v)) for n, v in u1], "--uma", True, "s", (-14, 22, "middle")),
+        ("Student, 1 GPU", [(n, ns(v)) for n, v in a2], "--stu", False, "o", (12, 4, "start")),
+    ])
+    for n, v in a1:   # System 1 student: hollow circles on top of System 2's line
+        o.append(f'<circle cx="{X(n):.1f}" cy="{Y(ns(v)):.1f}" r="7" fill="none" stroke="var(--stu)" stroke-width="1.5"/>')
+    n, v = u1[-1]; xo = X(1360 * mult[3]); yo = Y(ns(v))   # UMA on 1 GPU fails at the next size
+    o.append(f'<line x1="{X(n):.1f}" y1="{yo:.1f}" x2="{xo - 6:.1f}" y2="{yo:.1f}" stroke="var(--uma)" stroke-width="1.5" stroke-dasharray="2 3"/>')
+    o.append(f'<text x="{xo:.1f}" y="{yo + 5.5:.1f}" font-size="17" text-anchor="middle" fill="var(--uma)">×</text>')
+    o.append(f'<text x="{xo:.1f}" y="{yo + 22:.1f}" font-size="11.5" text-anchor="middle" fill="var(--muted)">UMA, 1 GPU: out of memory at {1360 * mult[3]:,} atoms</text>')
+    o.append('</svg>')
+    p = {"SCALING_FIG": "\n".join(o)}
+    p["SCALING_CAP"] = (
+        "Student: the System 2 model, with the neighbour-list method production uses (all-pairs up to 4,000 atoms, cell list above). "
+        "Hollow rings: the System 1 student, which lies on the same line. UMA: benchmarked on the System 1 box only. "
+        "Each point is a 1.5 ps NPT run at the system's production temperature and pressure, timed after the first 0.25 ps (JIT compilation). "
+        "Boxes are the 1 ns UMA run's last frame replicated 1×1×1, 3×1×1, 2×2×2, 3×3×3 and 4×4×4.")
+
+    # table: System 2 student, both methods, vs UMA at the same replication
+    rows = []
+    days = lambda d: f"{d:.1f}" if d < 10 else f"{d:,.0f}"
+    for i, m in enumerate(mult):
+        n = S2["base"] * m
+        mi, ce = S2["minimage"]["sps"][i], S2["cell"]["sps"][i]
+        best = max(v for v in (mi, ce) if v); used = mi if n <= 4000 else ce
+        mib = S2["cell"]["mib"][i] if n > 4000 else S2["minimage"]["mib"][i]
+        cell = lambda v: (f"<b>{v:.1f}</b>" if v == best else f"{v:.1f}") if v else "—"
+        r1 = f"{used / U['gpu1'][i]:.1f}×" if U["gpu1"][i] else ("out of memory" if i == 3 else "—")
+        r8 = f"{used / U['gpu8'][i]:.1f}×" if U["gpu8"][i] else "—"
+        rows.append(f"<tr><td>{n:,}</td><td>{reps[i].replace('x', '×')}</td><td>{cell(mi)}</td><td>{cell(ce)}</td>"
+                    f"<td>{ns(used):.2f}</td><td>{days(20 / ns(used))}</td><td>{mib / 1024:.1f}</td><td>{r1}</td><td>{r8}</td></tr>")
+    p["SCALING_TABLE"] = (
+        '<table class="data"><thead><tr><th>Atoms</th><th>Box</th><th>All-pairs<br>steps/s</th><th>Cell list<br>steps/s</th>'
+        '<th>ns/day</th><th>Days for<br>20 ns</th><th>GPU memory<br>(GB)</th><th>vs UMA<br>1 GPU</th><th>vs UMA<br>8 GPUs</th></tr></thead><tbody>'
+        + "".join(rows) + "</tbody></table>")
+    p["SCALING_TABLE_CAP"] = (
+        "System 2 student on one H200. Bold: the faster neighbour-list method at each size; ns/day, days for 20 ns, memory and the UMA ratios use the "
+        "method production picks (all-pairs up to 4,000 atoms, cell list above). The 4×4×4 all-pairs run was skipped: its all-pairs arrays would need about 250 GB. "
+        "UMA ratios compare with UMA on the System 1 box at the same replication (1,360 atoms per copy, 3% more than System 2). "
+        f"The System 1 student runs within 3% of these speeds at every size.")
+    f2 = D["fit"]["sys2"]
+    p["SCALING_EXP_CELL"] = f"{f2['cell_ge10k']:.2f}"; p["SCALING_EXP_MIN"] = f"{f2['minimage_ge10k']:.2f}"
+    return p
+
+
 def main():
     s = (HERE / "template.html").read_text(encoding="utf-8")
     parts = {k: (HERE / f"svg/{k.lower()}.svg").read_text(encoding="utf-8") for k in ("DIAGRAM", "ARCH", "PAINN", "UMA")}
     antma_json, out = (Path(sys.argv[1]), Path(sys.argv[2])) if len(sys.argv) > 2 else (HERE / "data/antma.json", OUT)
     p1, sys1 = cpd_parts(); p2, sys2 = antma_parts(antma_json)
-    parts.update(p1); parts.update(p2)
+    parts.update(p1); parts.update(p2); parts.update(scaling_parts())
     parts["SYSTEMS_JSON"] = json.dumps([sys1, sys2])
     for k, v in parts.items():
         assert s.count("{{" + k + "}}") >= 1, k

@@ -1,0 +1,16 @@
+{
+  "_source": "1-GPU size benchmarks, LAMMPS on NVIDIA H200, 3,000 steps (1.5 ps) NPT per size from fresh velocities, mean ms/step over the timing windows after the first. Student: fennol_fc.py, System 1 job 1253189 (distill_ours/bench_student), System 2 job 1397809 (distill_antma/bench_student/summary.txt). UMA: UMA-S-1.2.1, fairchem 2.26 LAMMPS, System 1 box, bench_fc226. Replications of the 1,360-atom (System 1) and 1,320-atom (System 2) boxes: 1x1x1, 3x1x1, 2x2x2, 3x3x3, 4x4x4.",
+  "reps": ["1x1x1", "3x1x1", "2x2x2", "3x3x3", "4x4x4"],
+  "student": {
+    "sys2": {"base": 1320,
+             "minimage": {"sps": [167.29, 73.99, 29.08, 5.94, null], "mib": [2469, 6113, 12269, 52095, null]},
+             "cell":     {"sps": [158.15, 67.83, 30.82, 9.92, 4.15], "mib": [2181, 5877, 11125, 42637, 107999]}},
+    "sys1": {"base": 1360,
+             "minimage": {"sps": [166.74, 71.89, 28.63, 5.71, null], "mib": [2469, 6117, 12317, 52687, null]},
+             "cell":     {"sps": [152.79, 68.22, 31.39, 10.05, 4.19], "mib": [2181, 5877, 11125, 42637, 107999]}}
+  },
+  "uma_sys1": {"gpu1": [24.424, 9.300, 3.570, null, null], "gpu8": [51.527, 40.670, 20.509, 6.488, null],
+               "gpu1_note": "3x3x3: out of GPU memory on 1 GPU; 4x4x4 not run"},
+  "fit": {"sys2": {"minimage_ge10k": 1.31, "cell_ge10k": 0.96}, "sys1": {"minimage_ge10k": 1.33, "cell_ge10k": 0.97}},
+  "gpu_mib_total": 143771
+}
