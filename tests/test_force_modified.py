@@ -1,6 +1,6 @@
 """MartiniFuncs.reactions: reference mapping, pair input, charge/spin proxy and cmcc force bookkeeping.
 
-ASE's EMT calculator stands in for UMA. The cmcc tests need cmcc-reactions
+ASE's EMT calculator stands in for UMA. The internal-force tests need cmcc-reactions
 (the external/cmcc-reactions submodule, installed or on PYTHONPATH) with
 Psience/McUtils; they are skipped otherwise.
 """
@@ -93,53 +93,76 @@ class ProxyTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_CMCC, "cmcc-reactions / Psience not importable")
-class CmccForceTests(unittest.TestCase):
-    """At the starting geometry cmcc applies F_ext with its net force and torque removed."""
+class InternalForceTests(unittest.TestCase):
+    """F_ext as generalized forces on the pair's internal coordinates, and cmcc applying them."""
 
     @classmethod
     def setUpClass(cls):
-        from cmcc_reactions.optimal_directions import ForceOptimizer, cartesian_transrot_projector
-        from MartiniFuncs.reactions.force_modified import (_units, cmcc_evaluator, force_in_ts_frame,
-                                                           psience_molecule)
-        cls.projector = staticmethod(cartesian_transrot_projector)
+        from MartiniFuncs.reactions.force_modified import InternalForce, pair_internal_coordinates
         cls.ts = reference_structure("transition_state")
         complex_ = reference_structure("reactant_complex")
-        forces = np.random.default_rng(4).normal(scale=0.1, size=(len(complex_), 3))   # net force and torque
-        cls.pair = pair_input(exported(complex_, forces, np.arange(len(complex_))), cls.ts, role_labels=("ANT", "MA"))
-        evaluator = cmcc_evaluator(cls.ts.get_chemical_symbols(), EMT())
-        cls.bohr, hartree = _units()
-        cls.per_bohr = hartree / cls.bohr
-        cls.optimizer = ForceOptimizer(psience_molecule(cls.pair.atoms, evaluator), psience_molecule(cls.ts, evaluator),
-                                       reembed=True, precompute_modes=False,
-                                       transition_state_hessian=np.eye(3 * len(cls.ts)))
-        cls.force_ts = force_in_ts_frame(cls.optimizer, cls.pair.atoms.positions, cls.pair.external_forces)
+        cls.forces = np.random.default_rng(4).normal(scale=0.1, size=(len(complex_), 3))   # net force and torque
+        cls.pair = pair_input(exported(complex_, cls.forces, np.arange(len(complex_))), cls.ts,
+                              role_labels=("ANT", "MA"))
+        cls.specs = pair_internal_coordinates(cls.ts, role_labels=("ANT", "MA"))
+        cls.force = InternalForce.from_cartesian(cls.specs, cls.pair.atoms.positions, cls.pair.external_forces)
 
-    def applied_at_start(self, remove_transrot):
-        magnitude = np.linalg.norm(self.force_ts)
-        function, _ = self.optimizer.mode_force_function(
-            0, magnitude=magnitude * self.per_bohr, displacements=(self.force_ts / magnitude).reshape(1, -1),
-            mass_weight=False, reembed_displacements=True, remove_transrot=remove_transrot, remove_orientation=False)
-        coords = np.asarray(self.optimizer.rs.coords)
-        return -np.asarray(function(coords.ravel(), np.zeros(coords.size))).reshape(-1, 3) / self.per_bohr, coords
+    def projected(self, positions, forces):
+        from cmcc_reactions.optimal_directions import cartesian_transrot_projector
+        masses = self.pair.atoms.get_masses()
+        return (cartesian_transrot_projector(positions, masses) @ forces.ravel()).reshape(-1, 3)
 
-    def test_ts_frame_force_is_f_ext_at_the_start(self):
-        applied, coords = self.applied_at_start(False)
-        # cmcc's reactant is the MD pair rotated; rotate F_ext the same way and compare.
-        from MartiniFuncs.structure.alignment import kabsch_rotation
-        md = self.pair.atoms.positions
-        rotation = kabsch_rotation(md - md.mean(0), coords / self.bohr - (coords / self.bohr).mean(0))
-        assert_allclose(applied, self.pair.external_forces @ rotation, atol=1e-10)
+    def test_coordinates_span_the_internal_space(self):
+        from MartiniFuncs.reactions.force_modified import internal_values_and_derivatives
+        _, bt = internal_values_and_derivatives(self.pair.atoms.positions, self.specs)
+        self.assertEqual(np.linalg.matrix_rank(bt, tol=1e-6), 3 * len(self.ts) - 6)
+        self.assertIn((6, 5), self.specs)              # a forming bond of the reference TS
 
-    def test_net_force_and_torque_removed_and_nothing_else(self):
-        applied, coords = self.applied_at_start(True)
-        raw, _ = self.applied_at_start(False)
-        masses = np.asarray(self.optimizer.ts.masses, dtype=float)
-        expected = (self.projector(coords / self.bohr, masses) @ raw.ravel()).reshape(-1, 3)
-        assert_allclose(applied, expected, atol=1e-10)
-        x = coords / self.bohr
-        com = masses @ x / masses.sum()
-        assert_allclose(applied.sum(axis=0), 0, atol=1e-10)
-        assert_allclose(np.cross(x - com, applied).sum(axis=0), 0, atol=1e-10)
+    def test_derivatives_match_finite_differences_of_the_values(self):
+        from MartiniFuncs.reactions.force_modified import internal_values_and_derivatives
+        x = self.ts.positions
+        _, bt = internal_values_and_derivatives(x, self.specs)
+        for k in range(0, x.size, 7):
+            step = np.zeros(x.size)
+            step[k] = 1e-6
+            plus, _ = internal_values_and_derivatives(x + step.reshape(-1, 3), self.specs)
+            minus, _ = internal_values_and_derivatives(x - step.reshape(-1, 3), self.specs)
+            delta = (plus - minus + np.pi) % (2 * np.pi) - np.pi      # dihedrals wrap at 0 / 2 pi
+            assert_allclose(delta / 2e-6, bt[k], atol=1e-5, err_msg=f"coordinate x_{k}")
+
+    def test_cartesian_force_is_f_ext_without_net_force_and_torque(self):
+        x = self.pair.atoms.positions
+        assert_allclose(self.force.cartesian(x), self.projected(x, self.forces), atol=1e-10)
+
+    def test_force_turns_with_the_molecule(self):
+        from scipy.spatial.transform import Rotation
+        x = self.ts.positions
+        base = self.force.cartesian(x)
+        for seed in range(3):
+            rotation = Rotation.random(random_state=seed).as_matrix()
+            assert_allclose(self.force.cartesian(x @ rotation.T + 3.0), base @ rotation.T, atol=1e-10)
+
+    def test_work_is_the_line_integral_of_the_applied_force(self):
+        start, end = self.pair.atoms.positions, self.ts.positions
+        path = np.linspace(0, 1, 401)
+        integrand = [np.sum(self.force.cartesian(start + t * (end - start)) * (end - start)) for t in path]
+        self.assertAlmostEqual(self.force.work(start, end), np.trapezoid(integrand, path), places=5)
+
+    def test_cmcc_applies_the_force_unchanged(self):
+        from cmcc_reactions.optimal_directions import ForceOptimizer
+        from MartiniFuncs.reactions.force_modified import _units, cmcc_evaluator, psience_molecule
+        bohr, hartree = _units()
+        evaluator = cmcc_evaluator(self.ts.get_chemical_symbols(), EMT())
+        optimizer = ForceOptimizer(psience_molecule(self.pair.atoms, evaluator), psience_molecule(self.ts, evaluator),
+                                   reembed=True, precompute_modes=False,
+                                   transition_state_hessian=np.eye(3 * len(self.ts)))
+        function, _ = optimizer.mode_force_function(
+            0, magnitude=hartree / bohr,
+            displacements=lambda _ref, c: self.force.cartesian(np.reshape(c, (-1, 3)) / bohr).reshape(1, -1),
+            reembed_displacements=False, remove_transrot=False, remove_orientation=False)
+        coords = np.asarray(optimizer.rs.coords)
+        applied = -np.asarray(function(coords.ravel(), np.zeros(coords.size))).reshape(-1, 3) / (hartree / bohr)
+        assert_allclose(applied, self.force.cartesian(coords / bohr), atol=1e-10)
 
 
 if __name__ == "__main__":

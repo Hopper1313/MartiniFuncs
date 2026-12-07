@@ -6,44 +6,58 @@ The steps, per exported pair (pairs.extxyz, after recompute.ForceDecomposition):
 2. F_int (isolated_forces) is the force on the pair evaluated alone.
 3. F_ext = F_MD - F_int (environment_forces), on the pair rows: the push of
    the surroundings on the pair.
-4. The pair at its MD geometry is optimized on E(x) - F_ext . x
-   (cmcc ForceOptimizer.reoptimize_with_force, reactant step).
-5. F_ext is written in the transition state's frame: cmcc keeps the force as
-   a vector field fixed to the reference TS and rotates it onto every
-   geometry it evaluates (Eckart embedding, mode_force_function). The vector
-   passed to cmcc is therefore F_ext rotated from the MD frame into the TS
-   frame at the pair's own geometry, so at the starting geometry cmcc applies
-   exactly F_ext.
+4. F_ext is cast into generalized forces on internal coordinates of the pair,
+   f_q = pinv(B^T) F_ext with B = dq/dx at the MD geometry (InternalForce).
+   The coordinates (pair_internal_coordinates) are the bonds, angles and
+   dihedrals within each molecule plus intermolecular distances, so f_q
+   carries the push of the molecules on each other. B^T f_q is F_ext without
+   its net force and torque, which no internal coordinate can represent, and
+   it does not depend on how the pair is oriented.
+5. The pair is optimized on E(x) - f_q . q(x): at any geometry the applied
+   Cartesian force is B(x)^T f_q (cmcc ForceOptimizer.reoptimize_with_force,
+   reactant step, with the force as a callable).
 6. The reference TS (same atoms, mapped onto the pair) is re-optimized under
-   that force (reoptimize_with_force, TS step), giving the barrier under force.
+   the same f_q, i.e. the force written on the TS's own internal coordinates
+   (reoptimize_with_force, TS step). The barrier under force is
+   [E - f_q . q](TS) - [E - f_q . q](R), exact for a constant f_q.
+
+The same coordinate set is used for every pair of a system (it is built from
+the reference), so f_q of different pairs can be compared coordinate by
+coordinate. With redundant coordinates f_q is the minimum-norm solution.
 
 cmcc-reactions comes from our fork (git submodule external/cmcc-reactions);
-it calls Psience/McUtils for molecules, evaluators and optimizers.
-Energies in this module are eV, forces eV/Angstrom, positions Angstrom; cmcc
-and Psience work in Hartree and Bohr internally.
+it calls Psience/McUtils for molecules, evaluators and optimizers; B comes
+from McUtils (Numputils.internal_coordinate_tensors). Energies in this module
+are eV, forces eV/Angstrom, positions Angstrom, angles radians; cmcc and
+Psience work in Hartree and Bohr internally.
 
-Two Psience behaviours are handled here rather than in Psience:
-- Its ASE evaluator applies a force by patching the calculator it was given,
-  permanently and once more on every optimization, and builds the optimizer's
-  Atoms without charge or spin. CmccEvaluator hands Psience a fresh proxy
-  calculator each time instead (the UMA calculator itself is never patched),
-  and the proxy always sets atoms.info charge and spin.
-- The force hook shifts the gradient only. cmcc's reported energies are the
-  plain E, so the barrier under force is formed here (see barrier_under_force).
+Psience's ASE evaluator applies a force by patching the calculator it was
+given, permanently and once more on every optimization, and builds the
+optimizer's Atoms without charge or spin. cmcc_evaluator hands Psience a
+fresh proxy calculator each time instead (the UMA calculator itself is never
+patched), and the proxy always sets atoms.info charge and spin.
+
+cmcc's own way of carrying a Cartesian force to another geometry (force in
+the TS frame, re-embedded at every step, reembed_displacements) is not used:
+with Psience 1.4.13 the rotation it builds is not covariant (rotating a
+structure does not rotate the applied force with it).
 """
 from __future__ import annotations
 
+import functools
+import itertools
 from dataclasses import dataclass
 
 import numpy as np
 from ase import Atoms
 from ase.calculators.calculator import Calculator, all_changes
 
-from MartiniFuncs.reactions.mapping import map_reference
+from MartiniFuncs.reactions.mapping import _bond_graph, map_reference
 from MartiniFuncs.recompute.fragments import Fragments
 from MartiniFuncs.structure.alignment import kabsch_rotation
 
 ENVIRONMENT_FORCES = "environment_forces"   # F_ext = F_MD - F_int, written by recompute.ForceDecomposition
+N_INTERMOLECULAR = 12                       # intermolecular distances in the coordinate set
 
 
 def _units():
@@ -104,6 +118,113 @@ def psience_molecule(atoms, evaluator, *, charge=0, spin=1):
                     energy_evaluator=evaluator)
 
 
+# ---- internal coordinates ---------------------------------------------------------------------------
+
+def pair_internal_coordinates(reference, *, role_labels, scale=1.3, n_intermolecular=N_INTERMOLECULAR):
+    """Internal coordinates of a pair, as McUtils specs (atom-index tuples in the reference's order).
+
+    Within each member (rows of its pair_role label): every bond (covalent
+    radii x scale, from the reference geometry), every angle between two bonds
+    at an atom, every proper dihedral along a bond. Between the members: the
+    n_intermolecular shortest heavy-atom distances of the reference (for a TS,
+    the forming bonds first). Returns a list of 2-, 3- and 4-tuples.
+    """
+    symbols = np.asarray(reference.get_chemical_symbols())
+    roles = np.asarray(reference.arrays["pair_role"]).astype(str)
+    specs = []
+    for label in role_labels:
+        rows = np.flatnonzero(roles == label)
+        graph = _bond_graph(symbols[rows], reference.positions[rows], scale)
+        specs += [(rows[a], rows[b]) for a, b in graph.edges]
+        specs += [(rows[a], rows[j], rows[b]) for j in graph.nodes
+                  for a, b in itertools.combinations(sorted(graph[j]), 2)]
+        specs += [(rows[a], rows[j], rows[k], rows[b]) for j, k in graph.edges
+                  for a in graph[j] if a != k for b in graph[k] if b not in (j, a)]
+    first, second = (np.flatnonzero((roles == label) & (symbols != "H")) for label in role_labels)
+    distances = sorted((float(np.linalg.norm(reference.positions[i] - reference.positions[j])), i, j)
+                       for i in first for j in second)
+    specs += [(i, j) for _, i, j in distances[:n_intermolecular]]
+    return [tuple(int(v) for v in spec) for spec in specs]
+
+
+@functools.lru_cache(maxsize=None)
+def _dihedral_derivative_sign():
+    """+1 or -1: the sign that makes McUtils' dihedral derivatives the derivatives of its dihedral values.
+
+    McUtils 1.7.4.5 returns the derivative of minus the dihedral it reports;
+    checked once by central differences on a fixed geometry, so a corrected
+    McUtils is picked up automatically.
+    """
+    import McUtils.Numputils as nput
+    x = np.array([[0.0, 0.0, 0.0], [1.5, 0.0, 0.0], [2.0, 1.4, 0.0], [3.4, 1.6, 0.9]])
+    spec = [(0, 1, 2, 3)]
+    _, analytic = nput.internal_coordinate_tensors(x, spec, order=1)
+    analytic = np.asarray(analytic, dtype=float).ravel()
+    numeric = np.empty(x.size)
+    for k in range(x.size):
+        step = np.zeros(x.size)
+        step[k] = 1e-6
+        plus = nput.internal_coordinate_tensors(x + step.reshape(-1, 3), spec, order=1)[0]
+        minus = nput.internal_coordinate_tensors(x - step.reshape(-1, 3), spec, order=1)[0]
+        numeric[k] = (float(np.ravel(plus)[0]) - float(np.ravel(minus)[0])) / 2e-6
+    for sign in (1.0, -1.0):
+        if np.allclose(sign * analytic, numeric, atol=1e-5):
+            return sign
+    raise RuntimeError("McUtils dihedral derivatives match neither sign of the dihedral values")
+
+
+def internal_values_and_derivatives(positions, specs):
+    """(q, dq/dx): values (n_q; Angstrom, radians) and derivatives (3N, n_q) at positions (Angstrom).
+
+    From McUtils internal_coordinate_tensors, with the dihedral columns made
+    the derivatives of the dihedral values (_dihedral_derivative_sign).
+    """
+    import McUtils.Numputils as nput
+    positions = np.asarray(positions, dtype=float)
+    values, derivatives = nput.internal_coordinate_tensors(positions, specs, order=1)
+    derivatives = np.asarray(derivatives, dtype=float).reshape(3 * len(positions), len(specs))
+    dihedral = np.array([len(spec) == 4 for spec in specs])
+    if dihedral.any():
+        derivatives[:, dihedral] *= _dihedral_derivative_sign()
+    return np.asarray(values, dtype=float), derivatives
+
+
+@dataclass(frozen=True)
+class InternalForce:
+    """A constant generalized force f_q (eV per Angstrom or per radian) on internal coordinates specs."""
+    specs: tuple
+    generalized: np.ndarray
+
+    @classmethod
+    def from_cartesian(cls, specs, positions, forces, *, rcond=1e-8):
+        """f_q = pinv(B^T) F at positions: B^T f_q is F without its net force and torque."""
+        _, bt = internal_values_and_derivatives(positions, specs)
+        rank = np.linalg.matrix_rank(bt, tol=1e-6)
+        if rank != 3 * len(positions) - 6:
+            raise ValueError(f"The internal coordinates span {rank} of the {3 * len(positions) - 6} internal "
+                             f"degrees of freedom; add coordinates")
+        return cls(tuple(specs), np.linalg.pinv(bt, rcond=rcond) @ np.asarray(forces, dtype=float).ravel())
+
+    def cartesian(self, positions):
+        """The Cartesian force B(x)^T f_q (N x 3, eV/Angstrom) at positions (Angstrom)."""
+        _, bt = internal_values_and_derivatives(positions, self.specs)
+        return (bt @ self.generalized).reshape(-1, 3)
+
+    def work(self, start, end):
+        """f_q . (q(end) - q(start)) in eV; dihedral differences wrapped into (-pi, pi]."""
+        q0, _ = internal_values_and_derivatives(start, self.specs)
+        q1, _ = internal_values_and_derivatives(end, self.specs)
+        delta = q1 - q0
+        dihedral = np.array([len(s) == 4 for s in self.specs])
+        delta[dihedral] = (delta[dihedral] + np.pi) % (2 * np.pi) - np.pi
+        return float(self.generalized @ delta)
+
+    def scaled(self, factor):
+        return InternalForce(self.specs, self.generalized * float(factor))
+
+
+# ---- input -------------------------------------------------------------------------------------------
+
 @dataclass(frozen=True)
 class PairInput:
     """One pair in the reference's atom order: geometry (Angstrom) and F_ext (eV/Angstrom), MD frame.
@@ -134,27 +255,6 @@ def pair_input(structure, reference, *, role_labels=None, scale=1.3):
     return PairInput(atoms, forces, rows[order], rmsd)
 
 
-def force_in_ts_frame(optimizer, md_positions, external_forces):
-    """F_ext (MD frame, eV/Angstrom, N x 3) written in the TS frame cmcc's force function uses.
-
-    optimizer is a cmcc ForceOptimizer whose reactant (optimizer.rs) is the
-    pair at md_positions, possibly re-embedded (rotated) by cmcc. The force is
-    rotated with the reactant, MD frame -> cmcc's reactant frame, then by the
-    inverse of the rotation cmcc applies at that geometry (TS frame ->
-    reactant frame), so mode_force_function gives F_ext back at the start.
-    """
-    bohr, _ = _units()
-    reactant = np.asarray(optimizer.rs.coords) / bohr
-    p, q = md_positions - md_positions.mean(axis=0), reactant - reactant.mean(axis=0)
-    to_reactant = kabsch_rotation(p, q)
-    if np.abs(p @ to_reactant - q).max() > 1e-6:
-        raise ValueError("cmcc's reactant is not a rigid rotation of the MD pair")
-    embedding = optimizer.ts.get_embedding_data(np.asarray(optimizer.rs.coords).reshape((-1,) + optimizer.ts.coords.shape))
-    ts_to_reactant = np.asarray(np.moveaxis(embedding.coord_data.axes, -1, -2) @ embedding.rotations
-                                @ embedding.reference_data.axes).reshape(3, 3)
-    return np.asarray(external_forces) @ to_reactant @ ts_to_reactant.T
-
-
 def ts_hessian_au(hessian_ev_angstrom):
     """A Cartesian Hessian in eV/Angstrom^2 converted to Hartree/Bohr^2 (what cmcc/Psience take)."""
     bohr, hartree = _units()
@@ -169,34 +269,34 @@ def _aligned(moving, target, masses):
     return (moving - mc) @ rotation + tc, rotation
 
 
+# ---- result ------------------------------------------------------------------------------------------
+
 @dataclass(frozen=True)
 class ForceModifiedResult:
-    """Reactant and TS under F_ext. Energies eV, forces eV/Angstrom, geometries Angstrom.
+    """Reactant and TS under the internal-coordinate force. Energies eV, forces eV/Angstrom.
 
-    reactant / transition_state: the force-modified geometries, superposed
-    (mass-weighted) on the reference TS, with per-atom arrays
-    applied_forces (the force cmcc applied there, net force and torque
-    removed) and total_forces (UMA force + applied force; zero at a converged
-    stationary point). energy_*: the plain UMA energy E. Barriers:
+    reactant / transition_state: the force-modified geometries (Angstrom),
+    superposed (mass-weighted) on the reference TS, with per-atom arrays
+    applied_forces (B^T f_q there) and total_forces (UMA force + applied
+    force; zero at a converged stationary point). energy_*: the plain UMA
+    energy E. Barriers:
 
         barrier_plain        E(TS) - E(R) at the force-modified geometries
-        barrier_under_force  barrier_plain - Fbar . (x_TS - x_R), the barrier on
-                             E - F.x, with Fbar the mean of the applied forces
-                             at R and TS in the common (reference TS) frame
-        barrier_reference    E(TS) - E(R) of the unforced inputs (the MD pair
-                             geometry and the reference TS)
+        barrier_under_force  [E - f_q.q](TS) - [E - f_q.q](R) = barrier_plain - work
+        barrier_md_geometry  E(reference TS) - E(MD pair geometry): not a barrier,
+                             the MD geometry is a thermal snapshot
 
     fmax_*: the largest per-atom total force (convergence check).
-    force_ts_frame: the force handed to cmcc (TS frame, before projection).
-    data: cmcc's ForceModifiedReactionData (Hartree/Bohr).
+    force: the InternalForce applied; data: cmcc's ForceModifiedReactionData.
     """
     reactant: Atoms
     transition_state: Atoms
     energy_reactant: float
     energy_transition_state: float
-    energy_reactant_reference: float
-    energy_transition_state_reference: float
-    force_ts_frame: np.ndarray
+    energy_md_geometry: float
+    energy_reference_ts: float
+    work: float
+    force: InternalForce
     data: object
 
     @property
@@ -204,14 +304,12 @@ class ForceModifiedResult:
         return self.energy_transition_state - self.energy_reactant
 
     @property
-    def barrier_reference(self):
-        return self.energy_transition_state_reference - self.energy_reactant_reference
+    def barrier_under_force(self):
+        return self.barrier_plain - self.work
 
     @property
-    def barrier_under_force(self):
-        mean = 0.5 * (self.reactant.arrays["applied_forces"] + self.transition_state.arrays["applied_forces"])
-        work = float(np.sum(mean * (self.transition_state.positions - self.reactant.positions)))
-        return self.barrier_plain - work
+    def barrier_md_geometry(self):
+        return self.energy_reference_ts - self.energy_md_geometry
 
     @property
     def fmax_reactant(self):
@@ -223,69 +321,76 @@ class ForceModifiedResult:
 
 
 def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spin=1, scale_force=1.0,
-                    tol=0.01, max_iterations=500, optimizer_method="bfgs", profile_generator="ase-dimer",
-                    initial_ts_step=1, num_ts_steps=3, remove_transrot=True, ts_opt_settings=None, **options):
-    """Steps 4-6 for one PairInput: cmcc ForceOptimizer.reoptimize_with_force under F_ext.
+                    specs=None, role_labels=None, tol=0.01, max_iterations=500, optimizer_method="bfgs",
+                    profile_generator="ase-dimer", initial_ts_step=1, num_ts_steps=3, ts_opt_settings=None,
+                    **options):
+    """Steps 4-6 for one PairInput: cmcc ForceOptimizer.reoptimize_with_force under f_q.
 
-    reference_ts: the TS as Atoms in the pair's atom order (pair_input maps the
-    pair onto it). ts_hessian: its Cartesian Hessian, eV/Angstrom^2.
-    scale_force multiplies F_ext (1 = the MD force; 0 = a no-force control).
-    tol is the reactant optimizer's force threshold (ASE fmax, eV/Angstrom);
-    ts_opt_settings go to cmcc's TS search (profile_generator, default
-    Psience's ASE dimer). The cmcc options that assume its own Diels-Alder
-    setup are off: no forming-bond constraints on atoms (0,2)/(1,3)
-    (apply_constraints), no per-fragment projection, which would remove the
-    push of the two molecules on each other (remove_orientation), no mass
-    weighting of the force direction (mass_weight), and no pre-displacement
-    of the reactant along the force (initial_reactants_step). Net force and
-    torque are projected out (remove_transrot; the fork's
-    cartesian_transrot_projector), as a free pair has no stationary point
-    under them. Further options go to reoptimize_with_force.
+    reference_ts: the TS as Atoms in the pair's atom order with pair_role
+    (pair_input maps the pair onto it). ts_hessian: its Cartesian Hessian,
+    eV/Angstrom^2 (cmcc displaces the TS along its imaginary mode to start the
+    TS search). specs: internal coordinates (default
+    pair_internal_coordinates of the reference). scale_force multiplies f_q
+    (1 = the MD force; 0 = a no-force control). tol is the reactant
+    optimizer's force threshold (ASE fmax, eV/Angstrom); ts_opt_settings go to
+    cmcc's TS search (profile_generator, default Psience's ASE dimer).
+
+    The force reaches cmcc as a callable (x -> B(x)^T f_q), which cmcc applies
+    as given (no normalization or re-embedding). The cmcc options that assume
+    its own Diels-Alder setup are off: no forming-bond constraints on atoms
+    (0,2)/(1,3) (apply_constraints), no per-fragment projection
+    (remove_orientation) and no pre-displacement along the force
+    (initial_reactants_step). B^T f_q has no net force or torque, so
+    remove_transrot changes nothing and is off. Further options go to
+    reoptimize_with_force.
     """
     from cmcc_reactions.optimal_directions import ForceOptimizer
     bohr, hartree = _units()
     symbols = pair.atoms.get_chemical_symbols()
     if reference_ts.get_chemical_symbols() != symbols:
         raise ValueError("reference_ts must be in the pair's atom order (see pair_input)")
+    if specs is None:
+        labels = role_labels or tuple(dict.fromkeys(np.asarray(reference_ts.arrays["pair_role"]).astype(str)))
+        specs = pair_internal_coordinates(reference_ts, role_labels=labels)
+    force = InternalForce.from_cartesian(specs, pair.atoms.positions, pair.external_forces).scaled(scale_force)
+
+    def displacements(_reference, coords):
+        return force.cartesian(np.asarray(coords, dtype=float).reshape(-1, 3) / bohr).reshape(1, -1)
+
     evaluator = cmcc_evaluator(symbols, calculator, charge=charge, spin=spin)
     optimizer = ForceOptimizer(psience_molecule(pair.atoms, evaluator, charge=charge, spin=spin),
                                psience_molecule(reference_ts, evaluator, charge=charge, spin=spin),
                                reembed=True, precompute_modes=False,
                                transition_state_hessian=ts_hessian_au(ts_hessian))
-    force = force_in_ts_frame(optimizer, pair.atoms.positions, pair.external_forces) * float(scale_force)
-    magnitude = float(np.linalg.norm(force))
-    direction = force / magnitude if magnitude > 0 else force
-    force_options = dict(displacements=direction.reshape(1, -1), mass_weight=False, reembed_displacements=True,
-                         remove_transrot=remove_transrot, remove_orientation=False)
-    settings = dict(units="ElectronVolts/Angstroms", apply_constraints=False, initial_reactants_step=0,
-                    initial_ts_step=initial_ts_step, num_ts_steps=num_ts_steps, optimizer_mode="ase",
-                    optimizer_method=optimizer_method, profile_generator=profile_generator,
-                    max_iterations=max_iterations, tol=tol, ts_opt_settings=ts_opt_settings) | force_options
-    reactant, ts, data = optimizer.reoptimize_with_force(0, magnitude=magnitude, **(settings | options))
+    settings = dict(units="ElectronVolts/Angstroms", displacements=displacements, reembed_displacements=False,
+                    remove_transrot=False, remove_orientation=False, apply_constraints=False,
+                    initial_reactants_step=0, initial_ts_step=initial_ts_step, num_ts_steps=num_ts_steps,
+                    optimizer_mode="ase", optimizer_method=optimizer_method, profile_generator=profile_generator,
+                    max_iterations=max_iterations, tol=tol, ts_opt_settings=ts_opt_settings)
+    reactant, ts, data = optimizer.reoptimize_with_force(0, magnitude=1.0, **(settings | options))
 
-    # The force cmcc applied at each result (its own force function), and the total force there.
-    per_bohr = hartree / bohr                       # eV/Angstrom -> Hartree/Bohr
-    applied, _ = optimizer.mode_force_function(0, magnitude=magnitude * per_bohr, **force_options)
-    masses = np.asarray(optimizer.ts.masses, dtype=float)
-    reference = np.asarray(optimizer.ts.coords) / bohr
+    masses = pair.atoms.get_masses()
+
+    def evaluated(positions):
+        atoms = Atoms(symbols, positions=positions)
+        atoms.calc = ChargeSpinProxy(calculator, charge=charge, spin=spin)
+        return float(atoms.get_potential_energy()), np.array(atoms.get_forces())
 
     def result_atoms(molecule):
-        coords = np.asarray(molecule.coords)
-        f_applied = -np.asarray(applied(coords.ravel(), np.zeros(coords.size))).reshape(-1, 3) / per_bohr
-        atoms = Atoms(symbols, positions=coords / bohr)
-        atoms.info.update(charge=charge, spin=spin)
-        atoms.calc = ChargeSpinProxy(calculator, charge=charge, spin=spin)
-        energy, f_model = float(atoms.get_potential_energy()), np.array(atoms.get_forces())
-        positions, rotation = _aligned(coords / bohr, reference, masses)
-        out = Atoms(symbols, positions=positions)
+        positions = np.asarray(molecule.coords) / bohr
+        energy, f_model = evaluated(positions)
+        f_applied = force.cartesian(positions)
+        aligned, rotation = _aligned(positions, reference_ts.positions, masses)
+        out = Atoms(symbols, positions=aligned)
         out.new_array("applied_forces", f_applied @ rotation)
         out.new_array("total_forces", (f_model + f_applied) @ rotation)
         return out, energy
 
     (r_atoms, e_r), (ts_atoms, e_ts) = result_atoms(reactant), result_atoms(ts)
-    to_ev = 1 / hartree
-    return ForceModifiedResult(r_atoms, ts_atoms, e_r, e_ts, float(data.reactant_energy) * to_ev,
-                               float(data.transition_state_energy) * to_ev, force, data)
+    work = force.work(r_atoms.positions, ts_atoms.positions)
+    e_md, _ = evaluated(pair.atoms.positions)
+    e_ref, _ = evaluated(reference_ts.positions)
+    return ForceModifiedResult(r_atoms, ts_atoms, e_r, e_ts, e_md, e_ref, work, force, data)
 
 
 class ForceModifiedReaction:
@@ -296,15 +401,18 @@ class ForceModifiedReaction:
     chemistry.anthracene_ma.build.reference_structure("transition_state"));
     reference_hessian: its Cartesian Hessian (eV/Angstrom^2), computed once by
     the caller (MartiniFuncs.optimize.engine.hessian). The reference is
-    mapped onto each pair (mapping.map_reference) and options go to
-    reoptimize_pair.
+    mapped onto each pair (mapping.map_reference); every pair uses the same
+    internal coordinates (pair_internal_coordinates of the reference);
+    options go to reoptimize_pair.
 
-    Each output frame is the input frame with info: barrier_reference,
-    barrier_plain, barrier_under_force (eV; see ForceModifiedResult),
+    Each output frame is the input frame with info: barrier_plain,
+    barrier_under_force, barrier_md_geometry (eV; see ForceModifiedResult),
     energy_reactant_forced, energy_ts_forced, fmax_reactant_forced,
-    fmax_ts_forced (eV/Angstrom), applied_force_norm, mapping_rmsd. The forced
-    reactant and TS are extra structures (in the reference's atom order, with
-    source_row = the input row of each atom, applied_forces and total_forces).
+    fmax_ts_forced (eV/Angstrom), work_under_force (eV),
+    generalized_force_norm, mapping_rmsd, and the per-coordinate generalized
+    forces as info generalized_forces. The forced reactant and TS are extra
+    structures (in the reference's atom order, with source_row = the input
+    row of each atom, applied_forces and total_forces).
     """
 
     def __init__(self, calculator, reference, reference_hessian, *, role_labels=None, charge=0, spin=1, scale=1.3,
@@ -316,24 +424,24 @@ class ForceModifiedReaction:
         self.reference_hessian = np.asarray(reference_hessian, dtype=float)
         if self.reference_hessian.shape != (3 * len(reference),) * 2:
             raise ValueError("reference_hessian must be 3N x 3N for the reference")
-        self.role_labels = role_labels
+        self.role_labels = role_labels or tuple(dict.fromkeys(np.asarray(reference.arrays["pair_role"]).astype(str)))
+        self.specs = pair_internal_coordinates(reference, role_labels=self.role_labels, scale=scale)
         self.charge, self.spin, self.scale = charge, spin, scale
         self.options = options
 
     def apply(self, structure):
         from MartiniFuncs.recompute.tasks import RecomputeResult, _annotated
-        labels = self.role_labels or tuple(dict.fromkeys(str(r) for r in self.reference.arrays["pair_role"]))
-        pair = pair_input(structure, self.reference, role_labels=labels, scale=self.scale)
-        result = reoptimize_pair(pair, self.reference, self.calculator, self.reference_hessian,
+        pair = pair_input(structure, self.reference, role_labels=self.role_labels, scale=self.scale)
+        result = reoptimize_pair(pair, self.reference, self.calculator, self.reference_hessian, specs=self.specs,
                                  charge=self.charge, spin=self.spin, **self.options)
         out = _annotated(structure, "force_modified_reaction",
-                         barrier_reference=result.barrier_reference, barrier_plain=result.barrier_plain,
-                         barrier_under_force=result.barrier_under_force,
+                         barrier_plain=result.barrier_plain, barrier_under_force=result.barrier_under_force,
+                         barrier_md_geometry=result.barrier_md_geometry, work_under_force=result.work,
                          energy_reactant_forced=result.energy_reactant,
                          energy_ts_forced=result.energy_transition_state,
                          fmax_reactant_forced=result.fmax_reactant, fmax_ts_forced=result.fmax_transition_state,
-                         applied_force_norm=float(np.linalg.norm(result.force_ts_frame)),
-                         mapping_rmsd=pair.mapping_rmsd)
+                         generalized_force_norm=float(np.linalg.norm(result.force.generalized)),
+                         generalized_forces=np.asarray(result.force.generalized), mapping_rmsd=pair.mapping_rmsd)
         extras = []
         for kind, atoms in (("reactant", result.reactant), ("transition_state", result.transition_state)):
             atoms = atoms.copy()
