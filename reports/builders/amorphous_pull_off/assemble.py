@@ -101,8 +101,12 @@ def collect(label, runs, out):
                                                                            "free_radius", "min_exposure", "max_sites", "fixed_depth")}
             run["exposure"] = r.get("exposure")
             run["surface"] = r.get("surface_molecules")
-            run["pull_off"] = [{k: (R(v, 3) if isinstance(v, float) else v) for k, v in row.items() if k != "vacancy_atoms"}
-                               for row in r.get("pull_off", [])]
+            rows = [{k: (R(v, 3) if isinstance(v, float) else v) for k, v in row.items() if k != "vacancy_atoms"}
+                    for row in r.get("pull_off", [])]
+            # a molecule that left the blob during the MD is fully exposed and barely bound: not a surface site
+            detached = lambda row: row.get("exposure", 0) > 0.95 and row["vertical_kJ_mol"] < 5.0
+            run["pull_off"] = [row for row in rows if not detached(row)]
+            run["detached"] = [row["molecule"] for row in rows if detached(row)]
             run["blob"] = r.get("blob")
             run["gas_energies"] = r.get("gas_energies")
             run["intact_max_force"] = r.get("intact_max_force")

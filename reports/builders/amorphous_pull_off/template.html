@@ -94,21 +94,23 @@ svg text { font-family: var(--font-body); }
 
 <div class="wrap">
   <header style="display:grid;gap:12px">
-    <div class="eyebrow">MartiniFuncs.crystals.amorphous · UMA uma-s-1p2p1, omc task · pilot jobs 167888 and 180748</div>
+    <div class="eyebrow">MartiniFuncs.crystals.amorphous · UMA uma-s-1p2p1, omc task · pilot jobs 167888, 180748 · production job 181046</div>
     <h1>Pulling single molecules off amorphous anthracene and maleic anhydride</h1>
-    <p class="lede">The energy to remove one molecule from the surface of an amorphous blob or slab, sampled over surface molecules and independent structures, so the result is a distribution rather than one number. Two pilots of the same four runs are complete: pilot 1 with a 6 ps melt-quench, pilot 2 with a 27 ps melt-quench and minimizations run to convergence. They set the protocol for the production sampling.</p>
+    <p class="lede">The energy to remove one molecule from the surface of an amorphous blob or slab, sampled over surface molecules and independent structures, so the result is a distribution rather than one number. Two pilots set the protocol (pilot 1: 6 ps melt-quench; pilot 2: 27 ps, minimized to convergence). Production repeats pilot 2's protocol over four more seeds per blob and three per slab, with 12 surface molecules each; the maleic anhydride slabs are held at 1000 bar while hot so the liquid cannot boil. The anthracene and mixed slabs are still running.</p>
   </header>
 
   <section>
-    <div class="head"><div class="eyebrow">Runs</div><h2>Pilot runs</h2>
-      <p class="note">One run is one composition, geometry and random seed, then 8 surface molecules pulled off. Pilot 1: 1 ps heating, 2 ps at 550 K, 3 ps cooling, minimization capped at 3000 BFGS steps. Pilot 2: 2 + 5 + 20 ps, minimized to 0.005 eV/Å (BFGS with FIRE rounds). Click a row to show it below.</p></div>
+    <div class="head"><div class="eyebrow">Runs</div><h2>Runs</h2>
+      <p class="note">One run is one composition, geometry and random seed, then 8 (pilots) or 12 (production) surface molecules pulled off. Pilot 1: 1 ps heating, 2 ps at 550 K, 3 ps cooling, minimization capped at 3000 BFGS steps. Pilot 2: 2 + 5 + 20 ps, minimized to 0.005 eV/Å (BFGS with FIRE rounds). Click a row to show it below.</p></div>
     <div class="panel"><div class="scroll"><table id="runs"></table></div></div>
   </section>
 
   <section>
-    <div class="head"><div class="eyebrow">Pull-off</div><h2>Pull-off energies from the pilot</h2>
+    <div class="head"><div class="eyebrow">Pull-off</div><h2>Pull-off energies</h2>
       <p class="note">Vertical: nothing relaxes after removal. Relaxed (adiabatic): the molecule leaves as a relaxed gas molecule and molecules within 12 Å of the hole relax, measured against the lower of the original and the reinserted intact structure. Dashed lines are the crystal sublimation (lattice) energies, |E<sub>latt</sub>|, of each species with UMA-omc; removing a fully buried molecule costs about 2|E<sub>latt</sub>|.</p></div>
     <div class="callout" id="po-callout"></div>
+    <div class="panel"><h3>Production distributions (seeds pooled)</h3><div class="scroll"><table id="po-summary"></table></div>
+      <p class="note">Relaxed: corrected values only (collapsed sites have none). Mean ± standard deviation over sites, with the median and range. Vertical energies include every site.</p></div>
     <div class="grid even">
       <div class="panel"><h3>Each site: vertical to adiabatic</h3><div id="po-strip"></div></div>
       <div class="panel"><h3>Energy against how exposed the molecule was</h3><div id="po-scatter"></div></div>
@@ -215,8 +217,23 @@ function renderCallout() {
     <ul style="margin:0;padding-left:18px;display:grid;gap:4px">
       <li><b>${corr.length} sites corrected</b>, none negative: anthracene ${rng("anthracene")} kJ/mol, maleic anhydride ${rng("maleic_anhydride")} kJ/mol. At ${lower.length} of them the reinserted structure was lower than the original, by up to ${Math.abs(Math.min(0, ...corr.map(r => r.basin_shift_kJ_mol))).toFixed(0)} kJ/mol: the glass's own rearrangement, now removed.</li>
       ${col.length ? `<li><b>${col.length} sites could not be corrected:</b> the hole closed so far that the molecule overlaps its neighbours when put back (closest contact ${Math.min(...col.map(r => r.reinsert_min_distance_start_A)).toFixed(1)}–${Math.max(...col.map(r => r.reinsert_min_distance_start_A)).toFixed(1)} Å). They are mostly partly buried molecules (exposure ${Math.min(...col.map(r => r.exposure)).toFixed(2)}–${Math.max(...col.map(r => r.exposure)).toFixed(2)}), so the relaxed distribution under-represents buried sites; their vertical energies are still valid.</li>` : ""}
+      ${DET ? `<li><b>${DET} molecule${DET > 1 ? "s" : ""}</b> drifted off a blob during the melt (fully exposed, bound by under 5 kJ/mol) and ${DET > 1 ? "are" : "is"} left out: not surface sites.</li>` : ""}
       ${raw.length ? `<li><b>${raw.length} sites</b> from pilot 2's porous slab were not redone and are shown uncorrected; that slab is not usable either way.</li>` : ""}
     </ul>`;
+}
+const DET = TAGS.reduce((n, t) => n + ((D[t].detached || []).length), 0);
+function summary() {
+  const el = document.getElementById("po-summary");
+  const P = ROWS.filter(r => D[r.tag].series === "production");
+  const st = v => { if (!v.length) return "–"; const m = v.reduce((a, b) => a + b, 0) / v.length, sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length), q = [...v].sort((a, b) => a - b), med = q.length % 2 ? q[(q.length - 1) / 2] : (q[q.length / 2 - 1] + q[q.length / 2]) / 2; return `${m.toFixed(0)} ± ${sd.toFixed(0)} <span class="note">(median ${med.toFixed(0)}, ${q[0].toFixed(0)}–${q[q.length - 1].toFixed(0)})</span>`; };
+  let h = `<thead><tr><th>Geometry</th><th>Material</th><th>Molecule pulled</th><th class="num">Runs</th><th class="num">Sites</th><th>Vertical, kJ/mol</th><th>Relaxed (corrected), kJ/mol</th><th class="num">Collapsed</th></tr></thead><tbody>`;
+  const keys = [...new Set(P.map(r => `${r.geometry}|${r.tag.replace(/^production: (blob|slab)_/, "").replace(/_s\d+$/, "")}|${r.species}`))].sort();
+  for (const k of keys) {
+    const [g, comp, sp] = k.split("|"), sel = P.filter(r => r.geometry === g && r.tag.includes(`${g}_${comp}_s`) && r.species === sp);
+    const mat = comp.includes("_") ? "mixed" : comp.startsWith("ant") ? "anthracene" : "maleic anhydride";
+    h += `<tr><td>${g}</td><td>${mat} <span class="note">(${comp.replace("_", " + ")})</span></td><td>${SPN[sp]}</td><td class="num">${new Set(sel.map(r => r.tag)).size}</td><td class="num">${sel.length}</td><td>${st(sel.map(r => r.vertical_kJ_mol))}</td><td>${st(sel.filter(r => r.status === "corrected").map(r => r.best))}</td><td class="num">${sel.filter(r => r.status === "collapsed").length}</td></tr>`;
+  }
+  el.innerHTML = h + "</tbody>";
 }
 const SYM = { corrected: "● relaxed, corrected", clean: "● relaxed (hole moved < 2 Å)", collapsed: "✕ hole collapsed: no relaxed value", raw: "◆ relaxed, uncorrected, rearranged" };
 function mark(r, x, y, c, surf, tipTxt) {
@@ -232,7 +249,12 @@ const tipOf = r => `${r.tag}, molecule ${r.molecule} (${SPN[r.species]})<br>vert
 function strip() {
   const el = document.getElementById("po-strip");
   if (!ROWS.length) { el.innerHTML = `<div class="empty"><b>No pull-off energies yet.</b></div>`; return; }
-  const groups = TAGS.flatMap(t => [...new Set((D[t].pull_off || []).map(r => r.species))].map(sp => ({ t, sp })));
+  const gk = t => D[t].series === "production" ? t.replace(/_s\d+$/, "") : t;
+  const groups = [], seen = new Set();
+  for (const t of TAGS) for (const sp of new Set((D[t].pull_off || []).map(r => r.species))) {
+    const key = gk(t) + "|" + sp;
+    if (!seen.has(key)) { seen.add(key); groups.push({ t: gk(t), sp, pooled: D[t].series === "production" }); }
+  }
   const W = 600, rowH = 40, H = 34 + rowH * groups.length + 34, xl = 190;
   const vals = ROWS.flatMap(r => [r.vertical_kJ_mol, r.best ?? r.adiabatic_kJ_mol]);
   const x0 = Math.min(0, ...vals), x1 = Math.ceil(Math.max(...vals) / 20) * 20, X = v => xl + (v - x0) / (x1 - x0) * (W - xl - 14);
@@ -246,9 +268,9 @@ function strip() {
   s += `<text x="${(xl + W) / 2}" y="${H - 2}" font-size="12" text-anchor="middle" fill="${ink}">kJ/mol</text>`;
   groups.forEach((g, k) => {
     const y = 34 + rowH * k + rowH / 2, c = css(SPC[g.sp]);
-    s += `<text x="${xl - 8}" y="${y - 2}" font-size="11" text-anchor="end" fill="${fg}">${g.t.replace(/_s0$/, "").replace("pilot ", "p")}</text><text x="${xl - 8}" y="${y + 11}" font-size="10" text-anchor="end" fill="${ink}">${SPN[g.sp]}</text>`;
-    ROWS.filter(r => r.tag === g.t && r.species === g.sp).forEach((r, i) => {
-      const yy = y + ((i % 4) - 1.5) * 5, xv = X(r.vertical_kJ_mol), t = tipOf(r);
+    s += `<text x="${xl - 8}" y="${y - 2}" font-size="11" text-anchor="end" fill="${fg}">${g.t.replace(/_s0$/, "").replace("pilot ", "p").replace("production: ", "prod: ")}${g.pooled ? " (all seeds)" : ""}</text><text x="${xl - 8}" y="${y + 11}" font-size="10" text-anchor="end" fill="${ink}">${SPN[g.sp]}</text>`;
+    ROWS.filter(r => gk(r.tag) === g.t && r.species === g.sp).forEach((r, i) => {
+      const yy = y + (g.pooled ? ((i % 7) - 3) * 3.5 : ((i % 4) - 1.5) * 5), xv = X(r.vertical_kJ_mol), t = tipOf(r);
       if (r.status === "collapsed") { s += `<circle cx="${xv}" cy="${yy}" r="4" fill="${surf}" stroke="${c}" stroke-width="1.6" data-t="${t}"/>` + mark(r, xv + 10, yy, c, surf, t); return; }
       const xa = X(r.best ?? r.adiabatic_kJ_mol);
       s += `<line x1="${xv}" x2="${xa}" y1="${yy}" y2="${yy}" stroke="${c}" stroke-width="1.2" stroke-opacity="0.55"/>`;
@@ -409,7 +431,7 @@ function renderMD() {
 function renderAll() { renderRuns(); renderStage(); renderMD(); }
 document.getElementById("show-surface").addEventListener("change", e => { ST.surface = e.target.checked; renderStage(); });
 document.getElementById("show-images").addEventListener("change", e => { ST.images = e.target.checked; renderStage(); });
-function renderPO() { renderCallout(); strip(); scatter(); poTable(); }
+function renderPO() { renderCallout(); summary(); strip(); scatter(); poTable(); }
 if (!D[ST.tag].stages.quenched) ST.stage = "packed";
 renderAll(); renderPO();
 const rerender = () => { renderAll(); renderPO(); };
