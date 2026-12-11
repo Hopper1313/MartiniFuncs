@@ -6367,7 +6367,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 
 <!-- ============================================================ 3 SPEED VS SIZE -->
 <details class="part" id="scaling" open>
-  <summary><span class="eyebrow">Section 3</span><h2>Speed vs system size</h2><span class="sub">1-GPU benchmarks from about 1,300 to 85,000 atoms · both students and UMA</span></summary>
+  <summary><span class="eyebrow">Section 3</span><h2>Speed vs system size</h2><span class="sub">1-GPU benchmarks from about 1,300 to 85,000 atoms · System 1 results at 1,360 vs 36,720 atoms</span></summary>
   <div class="body">
 
 <details class="sec" open>
@@ -6438,6 +6438,82 @@ details.sec > summary:hover h3 { color: var(--stu); }
 </details>
 
 <details class="sec" open>
+  <summary><span class="eyebrow">Box size check · System 1</span><h3>A 27× larger box gives the same density and flow stress</h3></summary>
+  <div class="body">
+  <p>The benchmarks above only time 1.5 ps. To see whether a larger box changes the physics, the System 1 student ran the same protocol at 1,360 atoms and at 36,720 atoms (the 1,360-atom box replicated 3×3×3): 200 ps of NPT at 300 K and 10 kbar, then 600 ps of shear at 10⁹ s⁻¹ (strain 0.6). Both start from the end of the UMA 10 kbar run.</p>
+  <div class="panel">
+    <p class="take">Same averages; the larger box is much less noisy</p>
+    <div class="legend"><span class="key"><i style="background: var(--tmi)"></i>1,360 atoms</span><span class="key"><i style="background: var(--stu)"></i>36,720 atoms</span><span class="key"><i style="background: repeating-linear-gradient(90deg, var(--uma) 0 5px, transparent 5px 8px)"></i>UMA</span><span class="key"><i style="background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px)"></i>student, earlier runs</span></div>
+    <div class="cols"><div class="scroll"><svg viewBox="0 0 440 330" width="100%" style="min-width:360px" role="img" aria-label="NPT density over time, 1,360 and 36,720 atoms">
+<line x1="66.0" y1="14" x2="66.0" y2="278" stroke="var(--line)"/>
+<text x="66.0" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">0</text>
+<line x1="155.5" y1="14" x2="155.5" y2="278" stroke="var(--line)"/>
+<text x="155.5" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">50</text>
+<line x1="245.0" y1="14" x2="245.0" y2="278" stroke="var(--line)"/>
+<text x="245.0" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">100</text>
+<line x1="334.5" y1="14" x2="334.5" y2="278" stroke="var(--line)"/>
+<text x="334.5" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">150</text>
+<line x1="424.0" y1="14" x2="424.0" y2="278" stroke="var(--line)"/>
+<text x="424.0" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">200</text>
+<line x1="66" y1="278.0" x2="424" y2="278.0" stroke="var(--line)"/>
+<text x="60" y="282.0" font-size="11.5" text-anchor="end" fill="var(--muted)">1.33</text>
+<line x1="66" y1="219.3" x2="424" y2="219.3" stroke="var(--line)"/>
+<text x="60" y="223.3" font-size="11.5" text-anchor="end" fill="var(--muted)">1.34</text>
+<line x1="66" y1="160.7" x2="424" y2="160.7" stroke="var(--line)"/>
+<text x="60" y="164.7" font-size="11.5" text-anchor="end" fill="var(--muted)">1.35</text>
+<line x1="66" y1="102.0" x2="424" y2="102.0" stroke="var(--line)"/>
+<text x="60" y="106.0" font-size="11.5" text-anchor="end" fill="var(--muted)">1.36</text>
+<line x1="66" y1="43.3" x2="424" y2="43.3" stroke="var(--line)"/>
+<text x="60" y="47.3" font-size="11.5" text-anchor="end" fill="var(--muted)">1.37</text>
+<text x="245.0" y="312" font-size="12.5" text-anchor="middle" fill="var(--muted)">time (ps)</text>
+<text transform="translate(26,146.0) rotate(-90)" font-size="12.5" text-anchor="middle" fill="var(--muted)">density (g/cm³)</text>
+<line x1="66" y1="118.7" x2="424" y2="118.7" stroke="var(--uma)" stroke-width="1.5" stroke-dasharray="5 3"/>
+<polyline points="66.0,120.7 67.8,156.4 69.6,129.5 71.4,85.9 73.2,52.4 75.0,161.8 76.7,61.5 78.5,139.5 80.3,76.5 82.1,142.0 83.9,103.1 85.7,157.9 87.5,52.2 89.3,168.3 91.1,161.0 92.8,114.5 94.6,135.4 96.4,191.6 98.2,118.8 100.0,136.0 101.8,58.7 103.6,199.7 105.4,121.2 107.2,113.3 109.0,113.1 110.8,108.5 112.5,107.9 114.3,118.0 116.1,140.7 117.9,49.4 119.7,139.4 121.5,133.3 123.3,104.9 125.1,141.9 126.9,132.7 128.7,51.3 130.4,175.6 132.2,102.2 134.0,94.6 135.8,171.1 137.6,99.5 139.4,114.5 141.2,162.5 143.0,113.9 144.8,109.6 146.6,96.3 148.3,158.1 150.1,121.8 151.9,94.2 153.7,140.5 155.5,98.9 157.3,139.4 159.1,136.8 160.9,93.7 162.7,193.8 164.4,83.7 166.2,112.0 168.0,139.3 169.8,182.9 171.6,155.9 173.4,101.2 175.2,215.9 177.0,63.3 178.8,161.5 180.6,180.8 182.4,121.9 184.1,139.3 185.9,128.6 187.7,234.4 189.5,111.6 191.3,202.8 193.1,116.3 194.9,204.5 196.7,115.2 198.5,128.4 200.2,190.5 202.0,89.1 203.8,175.4 205.6,94.7 207.4,162.0 209.2,118.7 211.0,178.7 212.8,89.4 214.6,140.3 216.4,154.0 218.2,125.8 219.9,102.2 221.7,128.6 223.5,108.7 225.3,238.6 227.1,166.0 228.9,133.7 230.7,147.6 232.5,201.0 234.3,143.9 236.0,150.0 237.8,183.9 239.6,114.8 241.4,195.4 243.2,122.7 245.0,246.3 246.8,141.7 248.6,213.8 250.4,126.9 252.2,174.0 254.0,240.6 255.7,97.5 257.5,93.6 259.3,211.9 261.1,138.1 262.9,111.9 264.7,128.1 266.5,170.5 268.3,56.3 270.1,239.7 271.9,148.0 273.6,116.3 275.4,203.0 277.2,115.1 279.0,170.1 280.8,67.0 282.6,177.7 284.4,85.7 286.2,207.2 288.0,174.6 289.8,140.7 291.5,81.1 293.3,171.8 295.1,105.5 296.9,84.4 298.7,114.9 300.5,137.6 302.3,190.6 304.1,161.7 305.9,97.1 307.6,208.5 309.4,114.3 311.2,74.6 313.0,186.7 314.8,116.3 316.6,170.7 318.4,13.9 320.2,192.0 322.0,117.9 323.8,170.5 325.6,102.6 327.3,134.9 329.1,109.6 330.9,179.1 332.7,167.2 334.5,182.7 336.3,102.9 338.1,133.3 339.9,189.8 341.7,97.2 343.4,234.5 345.2,106.5 347.0,137.2 348.8,96.6 350.6,137.5 352.4,150.4 354.2,103.1 356.0,109.6 357.8,220.3 359.6,126.6 361.3,167.6 363.1,116.9 364.9,139.1 366.7,189.8 368.5,115.6 370.3,164.4 372.1,154.2 373.9,106.8 375.7,130.9 377.5,158.6 379.2,207.8 381.0,154.5 382.8,122.7 384.6,104.7 386.4,162.9 388.2,111.3 390.0,97.5 391.8,132.2 393.6,111.5 395.4,95.5 397.2,171.4 398.9,122.3 400.7,147.2 402.5,86.8 404.3,100.8 406.1,164.8 407.9,95.7 409.7,113.7 411.5,183.9 413.3,132.0 415.1,117.3 416.8,208.4 418.6,123.1 420.4,185.0 422.2,133.3 424.0,124.1" fill="none" stroke="var(--tmi)" stroke-width="1.2" stroke-linejoin="round"/>
+<polyline points="66.0,120.7 67.8,122.8 69.6,123.1 71.4,129.3 73.2,121.5 75.0,125.8 76.7,129.0 78.5,129.5 80.3,125.5 82.1,138.0 83.9,125.5 85.7,130.6 87.5,121.7 89.3,136.7 91.1,141.1 92.8,127.5 94.6,126.1 96.4,139.2 98.2,139.4 100.0,128.7 101.8,135.4 103.6,124.1 105.4,133.7 107.2,143.1 109.0,137.1 110.8,132.6 112.5,151.8 114.3,136.4 116.1,127.8 117.9,148.0 119.7,139.3 121.5,118.1 123.3,136.9 125.1,143.1 126.9,138.1 128.7,142.4 130.4,138.3 132.2,129.8 134.0,149.2 135.8,130.4 137.6,141.9 139.4,142.0 141.2,132.7 143.0,134.3 144.8,139.5 146.6,130.8 148.3,148.7 150.1,122.1 151.9,148.3 153.7,114.2 155.5,138.6 157.3,131.2 159.1,125.1 160.9,158.3 162.7,130.5 164.4,135.5 166.2,134.1 168.0,145.5 169.8,140.2 171.6,132.7 173.4,132.7 175.2,147.4 177.0,145.0 178.8,138.2 180.6,123.9 182.4,152.4 184.1,131.0 185.9,146.1 187.7,156.5 189.5,135.1 191.3,134.7 193.1,133.9 194.9,149.0 196.7,136.2 198.5,132.2 200.2,134.1 202.0,141.0 203.8,131.3 205.6,137.3 207.4,129.7 209.2,147.1 211.0,132.6 212.8,136.3 214.6,130.5 216.4,144.7 218.2,139.5 219.9,142.0 221.7,121.4 223.5,147.5 225.3,132.6 227.1,129.0 228.9,141.7 230.7,139.1 232.5,147.9 234.3,137.0 236.0,144.5 237.8,143.6 239.6,137.5 241.4,144.1 243.2,141.1 245.0,129.3 246.8,146.4 248.6,146.2 250.4,134.1 252.2,141.3 254.0,141.5 255.7,134.1 257.5,142.1 259.3,146.1 261.1,139.5 262.9,138.4 264.7,144.1 266.5,154.5 268.3,128.3 270.1,130.6 271.9,137.7 273.6,140.0 275.4,153.2 277.2,135.0 279.0,151.6 280.8,133.9 282.6,140.2 284.4,152.6 286.2,122.7 288.0,141.5 289.8,147.8 291.5,132.3 293.3,143.1 295.1,132.3 296.9,137.7 298.7,130.5 300.5,134.2 302.3,148.1 304.1,129.8 305.9,148.2 307.6,129.9 309.4,132.2 311.2,131.7 313.0,133.9 314.8,135.1 316.6,135.1 318.4,141.5 320.2,130.9 322.0,145.2 323.8,135.9 325.6,122.8 327.3,129.9 329.1,138.1 330.9,138.5 332.7,133.5 334.5,144.4 336.3,126.1 338.1,134.4 339.9,137.3 341.7,122.8 343.4,140.8 345.2,135.9 347.0,149.9 348.8,121.5 350.6,136.0 352.4,131.7 354.2,131.7 356.0,142.8 357.8,136.6 359.6,136.8 361.3,163.7 363.1,141.5 364.9,141.1 366.7,141.1 368.5,131.2 370.3,134.4 372.1,145.1 373.9,143.4 375.7,128.3 377.5,146.6 379.2,123.4 381.0,146.4 382.8,130.9 384.6,139.3 386.4,143.2 388.2,138.1 390.0,136.3 391.8,132.9 393.6,143.4 395.4,150.9 397.2,134.7 398.9,144.1 400.7,130.6 402.5,140.5 404.3,126.6 406.1,145.2 407.9,135.5 409.7,127.6 411.5,134.6 413.3,134.9 415.1,130.5 416.8,131.7 418.6,146.6 420.4,128.6 422.2,150.6 424.0,126.1" fill="none" stroke="var(--stu)" stroke-width="2" stroke-linejoin="round"/>
+</svg></div><div class="scroll"><svg viewBox="0 0 440 330" width="100%" style="min-width:360px" role="img" aria-label="Shear stress against strain at 1e9 per second, 1,360 and 36,720 atoms">
+<rect x="185.3" y="14" width="238.7" height="264" fill="var(--soft)"/>
+<line x1="66.0" y1="14" x2="66.0" y2="278" stroke="var(--line)"/>
+<text x="66.0" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">0.0</text>
+<line x1="125.7" y1="14" x2="125.7" y2="278" stroke="var(--line)"/>
+<text x="125.7" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">0.1</text>
+<line x1="185.3" y1="14" x2="185.3" y2="278" stroke="var(--line)"/>
+<text x="185.3" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">0.2</text>
+<line x1="245.0" y1="14" x2="245.0" y2="278" stroke="var(--line)"/>
+<text x="245.0" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">0.3</text>
+<line x1="304.7" y1="14" x2="304.7" y2="278" stroke="var(--line)"/>
+<text x="304.7" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">0.4</text>
+<line x1="364.3" y1="14" x2="364.3" y2="278" stroke="var(--line)"/>
+<text x="364.3" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">0.5</text>
+<line x1="424.0" y1="14" x2="424.0" y2="278" stroke="var(--line)"/>
+<text x="424.0" y="294" font-size="11.5" text-anchor="middle" fill="var(--muted)">0.6</text>
+<line x1="66" y1="278.0" x2="424" y2="278.0" stroke="var(--line)"/>
+<text x="60" y="282.0" font-size="11.5" text-anchor="end" fill="var(--muted)">0</text>
+<line x1="66" y1="212.0" x2="424" y2="212.0" stroke="var(--line)"/>
+<text x="60" y="216.0" font-size="11.5" text-anchor="end" fill="var(--muted)">500</text>
+<line x1="66" y1="146.0" x2="424" y2="146.0" stroke="var(--line)"/>
+<text x="60" y="150.0" font-size="11.5" text-anchor="end" fill="var(--muted)">1000</text>
+<line x1="66" y1="80.0" x2="424" y2="80.0" stroke="var(--line)"/>
+<text x="60" y="84.0" font-size="11.5" text-anchor="end" fill="var(--muted)">1500</text>
+<line x1="66" y1="14.0" x2="424" y2="14.0" stroke="var(--line)"/>
+<text x="60" y="18.0" font-size="11.5" text-anchor="end" fill="var(--muted)">2000</text>
+<text x="245.0" y="312" font-size="12.5" text-anchor="middle" fill="var(--muted)">shear strain</text>
+<text transform="translate(26,146.0) rotate(-90)" font-size="12.5" text-anchor="middle" fill="var(--muted)">shear stress −Pxy (bar)</text>
+<line x1="66" y1="94.7" x2="424" y2="94.7" stroke="var(--uma)" stroke-width="1.5" stroke-dasharray="5 3"/>
+<line x1="66" y1="134.5" x2="424" y2="134.5" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="2 3"/>
+<polyline points="73.5,262.5 88.4,194.8 103.3,158.5 118.2,141.4 133.1,84.4 148.0,102.5 163.0,160.2 177.9,151.1 192.8,89.0 207.7,93.6 222.6,146.8 237.5,59.9 252.5,82.6 267.4,132.1 282.3,141.5 297.2,172.1 312.1,171.9 327.0,132.7 342.0,98.4 356.9,44.4 371.8,115.4 386.7,78.8 401.6,86.6 416.5,23.4" fill="none" stroke="var(--tmi)" stroke-width="1.6" stroke-linejoin="round"/>
+<polyline points="73.5,227.5 88.4,187.4 103.3,153.4 118.2,131.6 133.1,117.6 148.0,125.5 163.0,130.1 177.9,130.5 192.8,116.5 207.7,103.5 222.6,103.3 237.5,105.6 252.5,102.3 267.4,92.2 282.3,102.5 297.2,109.7 312.1,111.6 327.0,105.1 342.0,112.3 356.9,112.1 371.8,129.6 386.7,136.6 401.6,140.2 416.5,156.6" fill="none" stroke="var(--stu)" stroke-width="2.2" stroke-linejoin="round"/>
+</svg></div></div>
+    <p class="cap">Left: NPT at 300 K and 10 kbar after replicating the end of the UMA 10 kbar run, with new random velocities. Right: simple shear at 10⁹ s⁻¹ started from the end of the NPT run, averaged in strain bins of 0.025; the shaded region (strain ≥ 0.2) gives the flow stress. The large box starts as 27 identical copies of the small one; they decorrelate as the atoms move.</p>
+  </div>
+  <div class="panel">
+    <p class="take">Results at the two sizes</p>
+    <div class="scroll"><table class="data"><thead><tr><th>Quantity</th><th>1,360 atoms</th><th>36,720 atoms</th><th>36,720 vs 1,360</th></tr></thead><tbody><tr><td>NPT density (g/cm³)</td><td>1.3532 ± 0.0005</td><td>1.3539 ± 0.0002</td><td>+0.05%</td></tr><tr><td>NPT pressure (bar)</td><td>10,056 ± 36</td><td>10,004 ± 5</td><td>target 10,000</td></tr><tr><td>Shear-stress noise, NPT (bar)</td><td>1,935</td><td>440</td><td>4.4× lower (5.2× if fully independent)</td></tr><tr><td>Flow stress at 10⁹ s⁻¹ (bar)</td><td>1,316 ± 120</td><td>1,235 ± 58</td><td>−6% (0.6σ, within noise)</td></tr><tr><td>Density under shear (g/cm³)</td><td>1.3472 ± 0.0008</td><td>1.3485 ± 0.0007</td><td>+0.10%</td></tr><tr><td>Speed, NPT / shear (ns/day)</td><td>7.01 / 6.90</td><td>0.44 / 0.43</td><td>16× slower for 27× the atoms</td></tr></tbody></table></div>
+    <p class="cap">NPT: averages over 100–200 ps; ± one standard error from 5 blocks. Flow stress and density under shear: averages over strain 0.2–0.6. Shear-stress noise: the standard deviation of the three off-diagonal stresses. Averaging 27 independent copies would cut it by √27 = 5.2×; the measured 4.4× means the copies are close to independent. For reference, UMA at 1,360 atoms gives 1,389 ± 18 bar (2 runs) and the student's earlier 1,360-atom runs 1,087 ± 100 bar (3 runs); neither had the 200 ps NPT stage first.</p>
+  </div>
+  </div>
+</details>
+
+<details class="sec" open>
   <summary><span class="eyebrow">What it means</span><h3>What box sizes are practical</h3></summary>
   <div class="body">
     <ul>
@@ -6447,7 +6523,8 @@ details.sec > summary:hover h3 { color: var(--stu); }
     <li><b>Against UMA on the same GPU, the student is 7–9× faster at every size UMA fits.</b> UMA runs out of memory on one GPU at 36,720 atoms.</li>
     <li><b>Against UMA on 8 GPUs, the lead narrows with size.</b> It is 3.2× at 1,320 atoms but about 1.5× from 10,000 atoms up, because UMA uses its 8 GPUs better on large boxes.</li>
     <li><b>20 ns runs are practical up to about 4,000 atoms on one GPU.</b> They take about 3 days at production size and 6 days at 3,960 atoms. At 10,560 atoms a 20 ns run takes about 15 days, and at 35,640 atoms about 47.</li>
-    <li>Every run stayed stable: after 1.5 ps the temperature was within 7 K of the target and the density matched the production runs.</li>
+    <li><b>1,360 atoms is big enough for System 1.</b> At 36,720 atoms the density and flow stress agree with the 1,360-atom box within error, so larger boxes only reduce noise, at about 16× the cost per ns. The student's flow stress is below UMA's at both sizes: by 11% (2.5σ) in the 36,720-atom box, where the noise is smallest. Since the gap does not close in the larger box, it comes from the model, not the box size.</li>
+    <li>Every benchmark run stayed stable: after 1.5 ps the temperature was within 7 K of the target and the density matched the production runs. The 800 ps size-check runs held 300 K and 10 kbar throughout.</li>
     </ul>
   </div>
 </details>

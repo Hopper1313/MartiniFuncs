@@ -403,12 +403,76 @@ def scaling_parts(path=HERE / "data/scaling.json"):
     return p
 
 
+# ---------------------------------------------------------------- System 1 size check: 1,360 vs 36,720 atoms
+def line_fig(series, xr, yr, xt, yt, xdec, ydec, xlab, ylab, aria, hlines=(), shade_from=None):
+    """series: (points, colour var, width, dash or None); hlines: (y, colour var, dash, label)."""
+    W, H, L, T, Rr, B = 440, 330, 66, 14, 424, 278
+    X = lambda v: L + (v - xr[0]) / (xr[1] - xr[0]) * (Rr - L); Y = lambda v: B - (v - yr[0]) / (yr[1] - yr[0]) * (B - T)
+    o = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="min-width:360px" role="img" aria-label="{aria}">']
+    if shade_from is not None:
+        o.append(f'<rect x="{X(shade_from):.1f}" y="{T}" width="{Rr - X(shade_from):.1f}" height="{B - T}" fill="var(--soft)"/>')
+    axes(o, X, Y, xt, yt, xdec, ydec, xlab, ylab, L, T, Rr, B)
+    for y, c, dash, lab in hlines:
+        o.append(f'<line x1="{L}" y1="{Y(y):.1f}" x2="{Rr}" y2="{Y(y):.1f}" stroke="var({c})" stroke-width="1.5" stroke-dasharray="{dash}"/>')
+    for pts, c, w, dash in series:
+        pl = " ".join(f"{X(a):.1f},{Y(b):.1f}" for a, b in pts); da = f' stroke-dasharray="{dash}"' if dash else ""
+        o.append(f'<polyline points="{pl}" fill="none" stroke="var({c})" stroke-width="{w}"{da} stroke-linejoin="round"/>')
+    o.append('</svg>'); return "\n".join(o)
+
+
+def sizecheck_parts(path=HERE / "data/sizecheck.json"):
+    D = json.load(open(path)); S = D["summary"]; npt, sh, sp, ref = S["npt"], S["shear"], S["speed"], S["shear_check_ref"]
+    small, big = "--tmi", "--stu"
+    p = {}
+    p["SZ_NPT"] = line_fig(
+        [(D["npt_trace"]["1x1x1"], small, 1.2, None), (D["npt_trace"]["3x3x3"], big, 2, None)],
+        (0, 200), (1.330, 1.375), [0, 50, 100, 150, 200], [1.33, 1.34, 1.35, 1.36, 1.37], 0, 2,
+        "time (ps)", "density (g/cm³)", "NPT density over time, 1,360 and 36,720 atoms",
+        hlines=[(1.35716, "--uma", "5 3", "UMA, 1 ns run")])
+    g1 = [(a, b) for a, b, _ in D["shear_bins"]["1x1x1"]]; g3 = [(a, b) for a, b, _ in D["shear_bins"]["3x3x3"]]
+    p["SZ_SHEAR"] = line_fig(
+        [(g1, small, 1.6, None), (g3, big, 2.2, None)],
+        (0, 0.6), (0, 2000), [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6], [0, 500, 1000, 1500, 2000], 1, 0,
+        "shear strain", "shear stress −Pxy (bar)", "Shear stress against strain at 1e9 per second, 1,360 and 36,720 atoms",
+        hlines=[(ref["uma_mean_1e9"]["tau_bar"], "--uma", "5 3", "UMA, 1,360 atoms"),
+                (ref["student_mean_1e9"]["tau_bar"], "--muted", "2 3", "student, earlier 1,360-atom runs")],
+        shade_from=0.2)
+    a, b = npt["1x1x1"], npt["3x3x3"]; s1, s3 = sh["1x1x1"], sh["3x3x3"]; u, st = ref["uma_mean_1e9"], ref["student_mean_1e9"]
+    pct = lambda x, y, d=2: ("+" if y > x else "") + fmt(100 * (y / x - 1), d) + "%"
+    z = (s3["tau_bar"] - s1["tau_bar"]) / np.hypot(s1["tau_sem"], s3["tau_sem"])
+    zu = (s3["tau_bar"] - u["tau_bar"]) / np.hypot(u["tau_sem"], s3["tau_sem"])
+    rows = [
+        ("NPT density (g/cm³)", f"{a['density']:.4f} ± {a['density_sem']:.4f}", f"{b['density']:.4f} ± {b['density_sem']:.4f}", pct(a["density"], b["density"])),
+        ("NPT pressure (bar)", f"{a['press_bar']:,.0f} ± {a['press_sem']:.0f}", f"{b['press_bar']:,.0f} ± {b['press_sem']:.0f}", "target 10,000"),
+        ("Shear-stress noise, NPT (bar)", f"{a['offdiag_std_bar']:,.0f}", f"{b['offdiag_std_bar']:,.0f}", f"{npt['fluct_ratio']:.1f}× lower (5.2× if fully independent)"),
+        ("Flow stress at 10⁹ s⁻¹ (bar)", f"{s1['tau_bar']:,.0f} ± {s1['tau_sem']:.0f}", f"{s3['tau_bar']:,.0f} ± {s3['tau_sem']:.0f}", f"{pct(s1['tau_bar'], s3['tau_bar'], 0)} ({abs(z):.1f}σ, within noise)"),
+        ("Density under shear (g/cm³)", f"{s1['density']:.4f} ± {s1['density_sem']:.4f}", f"{s3['density']:.4f} ± {s3['density_sem']:.4f}", pct(s1["density"], s3["density"])),
+        ("Speed, NPT / shear (ns/day)", f"{sp['npt_1x1x1']['ns_per_day']:.2f} / {sp['shear_1e9_1x1x1']['ns_per_day']:.2f}",
+         f"{sp['npt_3x3x3']['ns_per_day']:.2f} / {sp['shear_1e9_3x3x3']['ns_per_day']:.2f}", f"{sp['npt_1x1x1']['ns_per_day'] / sp['npt_3x3x3']['ns_per_day']:.0f}× slower for 27× the atoms"),
+    ]
+    p["SZ_TABLE"] = ('<table class="data"><thead><tr><th>Quantity</th><th>1,360 atoms</th><th>36,720 atoms</th><th>36,720 vs 1,360</th></tr></thead><tbody>'
+                     + "".join(f"<tr><td>{q}</td><td>{x}</td><td>{y}</td><td>{d}</td></tr>" for q, x, y, d in rows) + "</tbody></table>")
+    p["SZ_TABLE_CAP"] = (
+        "NPT: averages over 100–200 ps; ± one standard error from 5 blocks. Flow stress and density under shear: averages over strain 0.2–0.6. "
+        "Shear-stress noise: the standard deviation of the three off-diagonal stresses. Averaging 27 independent copies would cut it by √27 = 5.2×; "
+        f"the measured {npt['fluct_ratio']:.1f}× means the copies are close to independent. "
+        f"For reference, UMA at 1,360 atoms gives {u['tau_bar']:,.0f} ± {u['tau_sem']:.0f} bar (2 runs) and the student's earlier 1,360-atom runs "
+        f"{st['tau_bar']:,.0f} ± {st['tau_sem']:.0f} bar (3 runs); neither had the 200 ps NPT stage first.")
+    p["SZ_FIG_CAP"] = (
+        "Left: NPT at 300 K and 10 kbar after replicating the end of the UMA 10 kbar run, with new random velocities. "
+        "Right: simple shear at 10⁹ s⁻¹ started from the end of the NPT run, averaged in strain bins of 0.025; the shaded region (strain ≥ 0.2) gives the flow stress. "
+        "The large box starts as 27 identical copies of the small one; they decorrelate as the atoms move.")
+    p["SZ_TAU_UMA_GAP"] = f"{100 * (1 - s3['tau_bar'] / u['tau_bar']):.0f}%"
+    p["SZ_TAU_UMA_Z"] = f"{abs(zu):.1f}"
+    return p
+
+
 def main():
     s = (HERE / "template.html").read_text(encoding="utf-8")
     parts = {k: (HERE / f"svg/{k.lower()}.svg").read_text(encoding="utf-8") for k in ("DIAGRAM", "ARCH", "PAINN", "UMA")}
     antma_json, out = (Path(sys.argv[1]), Path(sys.argv[2])) if len(sys.argv) > 2 else (HERE / "data/antma.json", OUT)
     p1, sys1 = cpd_parts(); p2, sys2 = antma_parts(antma_json)
-    parts.update(p1); parts.update(p2); parts.update(scaling_parts())
+    parts.update(p1); parts.update(p2); parts.update(scaling_parts()); parts.update(sizecheck_parts())
     parts["SYSTEMS_JSON"] = json.dumps([sys1, sys2])
     for k, v in parts.items():
         assert s.count("{{" + k + "}}") >= 1, k

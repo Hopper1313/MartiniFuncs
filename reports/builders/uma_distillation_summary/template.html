@@ -402,7 +402,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 
 <!-- ============================================================ 3 SPEED VS SIZE -->
 <details class="part" id="scaling" open>
-  <summary><span class="eyebrow">Section 3</span><h2>Speed vs system size</h2><span class="sub">1-GPU benchmarks from about 1,300 to 85,000 atoms · both students and UMA</span></summary>
+  <summary><span class="eyebrow">Section 3</span><h2>Speed vs system size</h2><span class="sub">1-GPU benchmarks from about 1,300 to 85,000 atoms · System 1 results at 1,360 vs 36,720 atoms</span></summary>
   <div class="body">
 
 <details class="sec" open>
@@ -424,6 +424,24 @@ details.sec > summary:hover h3 { color: var(--stu); }
 </details>
 
 <details class="sec" open>
+  <summary><span class="eyebrow">Box size check · System 1</span><h3>A 27× larger box gives the same density and flow stress</h3></summary>
+  <div class="body">
+  <p>The benchmarks above only time 1.5 ps. To see whether a larger box changes the physics, the System 1 student ran the same protocol at 1,360 atoms and at 36,720 atoms (the 1,360-atom box replicated 3×3×3): 200 ps of NPT at 300 K and 10 kbar, then 600 ps of shear at 10⁹ s⁻¹ (strain 0.6). Both start from the end of the UMA 10 kbar run.</p>
+  <div class="panel">
+    <p class="take">Same averages; the larger box is much less noisy</p>
+    <div class="legend"><span class="key"><i style="background: var(--tmi)"></i>1,360 atoms</span><span class="key"><i style="background: var(--stu)"></i>36,720 atoms</span><span class="key"><i style="background: repeating-linear-gradient(90deg, var(--uma) 0 5px, transparent 5px 8px)"></i>UMA</span><span class="key"><i style="background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px)"></i>student, earlier runs</span></div>
+    <div class="cols"><div class="scroll">{{SZ_NPT}}</div><div class="scroll">{{SZ_SHEAR}}</div></div>
+    <p class="cap">{{SZ_FIG_CAP}}</p>
+  </div>
+  <div class="panel">
+    <p class="take">Results at the two sizes</p>
+    <div class="scroll">{{SZ_TABLE}}</div>
+    <p class="cap">{{SZ_TABLE_CAP}}</p>
+  </div>
+  </div>
+</details>
+
+<details class="sec" open>
   <summary><span class="eyebrow">What it means</span><h3>What box sizes are practical</h3></summary>
   <div class="body">
     <ul>
@@ -433,7 +451,8 @@ details.sec > summary:hover h3 { color: var(--stu); }
     <li><b>Against UMA on the same GPU, the student is 7–9× faster at every size UMA fits.</b> UMA runs out of memory on one GPU at 36,720 atoms.</li>
     <li><b>Against UMA on 8 GPUs, the lead narrows with size.</b> It is 3.2× at 1,320 atoms but about 1.5× from 10,000 atoms up, because UMA uses its 8 GPUs better on large boxes.</li>
     <li><b>20 ns runs are practical up to about 4,000 atoms on one GPU.</b> They take about 3 days at production size and 6 days at 3,960 atoms. At 10,560 atoms a 20 ns run takes about 15 days, and at 35,640 atoms about 47.</li>
-    <li>Every run stayed stable: after 1.5 ps the temperature was within 7 K of the target and the density matched the production runs.</li>
+    <li><b>1,360 atoms is big enough for System 1.</b> At 36,720 atoms the density and flow stress agree with the 1,360-atom box within error, so larger boxes only reduce noise, at about 16× the cost per ns. The student's flow stress is below UMA's at both sizes: by {{SZ_TAU_UMA_GAP}} ({{SZ_TAU_UMA_Z}}σ) in the 36,720-atom box, where the noise is smallest. Since the gap does not close in the larger box, it comes from the model, not the box size.</li>
+    <li>Every benchmark run stayed stable: after 1.5 ps the temperature was within 7 K of the target and the density matched the production runs. The 800 ps size-check runs held 300 K and 10 kbar throughout.</li>
     </ul>
   </div>
 </details>
