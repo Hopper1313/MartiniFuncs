@@ -38,6 +38,8 @@ modules; `export_pairs` streams source frames through the extraction modules.
 | `molecular_window_statistics` | Analysis result + source-frame window + maximum lag → per-species MSD/correlations | All molecules and time origins; no drift subtraction; not a diffusion-convergence test |
 | `statistics.md.get_molecular_diffusion_coefficient` | MSD result + explicit lag interval → slope/6 and diagnostics | 3D free-intercept fit; units Å²/ps and cm²/s; no confidence interval implied |
 | `pairs.lifetimes.get_pair_lifetime` | Persistent pair IDs at sampled times → lifetime records | Continuous detection spans, first/last boundary censoring; one-frame span is unresolved |
+| `pairs.lifetimes.contact_episodes` | Cached pair candidates + times + enter/leave screen distances → contact episodes | Hysteresis on screen_distance; leave ≤ collected radius; gap bridging and censoring as `get_pair_lifetime` |
+| `pairs.lifetimes.environment_cases` | Episodes + wrapped COMs + cells + shell radius → same-environment cases | First shell = COMs within radius of either member (minimum image); new case when the Jaccard overlap < min_overlap |
 | `statistics.stability.get_series_statistics`, `get_molecular_com_rdf` | Scalar history or wrapped COM/boxes → summaries/RDFs | Batch errors require decorrelation; RDFs use instantaneous volume, not TOR geometry |
 | `workflows.force_validation.validate_forces` | Full dump + local model + state/tolerance → JSON-compatible report | Reads/evaluates chosen frames, explicit source units, no bundled weights |
 

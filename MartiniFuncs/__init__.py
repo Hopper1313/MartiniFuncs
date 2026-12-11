@@ -11,6 +11,7 @@ pairs       chemistry-independent pair machinery: pair models, screening,
 chemistry   everything system-specific: pair models (shared Diels-Alder geometry,
             one subpackage per reaction system) and their builders/plots
 recompute   isolated-fragment forces/energies (F_env) and optimizations of exported structures
+sampling    umbrella sampling of one pair in its box (PLUMED inputs, WHAM/MBAR unbiasing)
 workflows   CLI, cache/report/export, force validation
 
 The names below are re-exported lazily (importing MartiniFuncs stays cheap).

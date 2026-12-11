@@ -369,6 +369,41 @@ def load_analysis_cache(cache_dir):
     return result, manifest
 
 
+def cached_reaction_screen(result, manifest, *, reaction_atom_counts, bond_scale):
+    """Which reaction screen covered a loaded cache: "topology" or "legacy"; ValueError if none did.
+
+    "topology": the analysis ran with on_topology_change ("record" or
+    "truncate"), which checks every source frame for bonds between molecules
+    and molecule splits, with this bond_scale, and recorded no event among the
+    retained frames (truncate keeps only frames before an event).
+    "legacy": the product-size screen (reaction_atom_counts) covered every
+    frame read, with these counts and bond_scale. It is deprecated in favor of
+    the topology screen and issues a DeprecationWarning.
+    The topology screen is preferred when both are present.
+    """
+    configuration = manifest.get("configuration", {})
+    if configuration.get("on_topology_change") in {"record", "truncate"}:
+        if configuration.get("bond_scale") != bond_scale:
+            raise ValueError(f"The cache's topology screen used bond_scale {configuration.get('bond_scale')}, "
+                             f"not {bond_scale}. Set CACHE_DIR=None and rerun from RUN_DIR.")
+        events = result.get("topology_events") or []
+        if events:
+            raise ValueError(f"The cache recorded {len(events)} topology (reaction) event(s), first at source "
+                             f"frame {events[0].get('frame')}; fixed-membership diffusion does not apply after it.")
+        return "topology"
+    screen = result.get("reaction_screen")
+    if (screen is not None and tuple(screen["reactant_atom_counts"]) == tuple(reaction_atom_counts)
+            and screen["bond_scale"] == bond_scale and screen["frames_checked"] == result["frames_read"]):
+        import warnings
+        warnings.warn("This cache relies on the legacy product-size reaction screen (--reaction-atom-counts), "
+                      "which is deprecated; new caches should use the topology screen (--reaction-events).",
+                      DeprecationWarning, stacklevel=2)
+        return "legacy"
+    raise ValueError("Cache lacks a reaction screen covering every source frame (topology events, or the legacy "
+                     "product-size screen with these counts and bond_scale). Set CACHE_DIR=None and rerun "
+                     "from RUN_DIR.")
+
+
 def cached_frame_offsets(cache_dir, result, dump=None):
     """Dump frame byte offsets, computed once and saved in the cache.
 
