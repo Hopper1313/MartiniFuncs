@@ -496,6 +496,45 @@ print(len(lifetimes), "encounters;", complete["observed_span_ps"].describe())
 
 `max_gap_frames=2` bridges up to two missing frames inside one encounter.
 
+**Contact episodes with an enter/leave distance, and their environments.** A pair
+that rattles across one distance threshold splits into many short episodes. In
+the 2.5 GPa `NVT_noshear` run, 4537 of the 4753 episodes at 3.25 Å are under 10 ps.
+`contact_episodes` works directly on the cached candidates. A contact starts once
+the screen distance is within `enter` and lasts until the pair is beyond `leave`
+(at most the collected radius) for more than `max_gap_frames` frames:
+
+```python
+from MartiniFuncs.pairs.lifetimes import contact_episodes, environment_cases
+
+frame_times = np.array([f["time_ps"] for f in result["frames"]])     # one time per cached frame
+episodes = contact_episodes(result["pair_candidates"], frame_times, enter=3.25, leave=3.75,
+                            max_gap_frames=200)                   # bridge breaks up to 1 ps (0.005 ps frames)
+contacts = pd.DataFrame([asdict(e) for e in episodes])           # first/second are molecule indices
+```
+
+`criteria=CpdN4tCriteria(...)` additionally drops frames where the pair fails the
+geometric thresholds. With `leave=None` the result equals `get_pair_lifetime` on
+`select_pairs(result, PairCriteria(max_screen_distance=enter))`.
+
+`environment_cases` asks whether a pair that separates and comes back has new
+surroundings. It compares the pair's first shell (molecules whose COM lies within
+`radius` of either member's COM) at the end of one episode with the start of the
+next. An overlap below `min_overlap` (Jaccard: shared / all) starts a new case:
+
+```python
+cases = environment_cases(episodes, result["wrapped_com_angstrom"], result["cell_angstrom"],
+                          radius=7.6, min_overlap=0.5)            # radius: first minimum of the COM-COM g(r)
+for case in sorted(cases, key=lambda c: -c.contact_ps)[:10]:
+    print(case.first, case.second, len(case.episodes), round(case.contact_ps, 1), len(case.shell))
+```
+
+The `radius` must be below half the smallest cell plane spacing;
+`statistics.stability.get_molecular_com_rdf` gives the g(r) to choose it from. In
+the 2.5 GPa run (enter 3.25 Å, leave 3.75 Å, 1 ps bridging, radius 7.62 Å) the 38
+pairs give 392 episodes but only 38 cases. No re-formed contact had changed more
+than half of its first shell. Each episode or case also records its frame range,
+which gives starting frames for pair-specific umbrella sampling.
+
 ### 2d. Molecular displacements and diffusion
 
 Lag statistics for the window (the same numbers `report` writes):
@@ -1014,6 +1053,130 @@ for s in structures:
                      rms_env_force_pair_atoms=np.sqrt((f_env ** 2).sum(axis=1).mean())))
 print(pd.DataFrame(rows).describe())
 ```
+
+---
+
+## Step 6: umbrella sampling of a pair
+
+`MartiniFuncs.sampling` restrains one CPD + N4T pair in its periodic box along
+its forming bonds and recovers the free energy, F, from the restrained runs.
+LAMMPS runs PLUMED through `fix plumed`, with the fairchem-lammps driver as in
+production. The steps:
+
+1. **Choose targets** from a cache: a pair and a cached frame inside one of its
+   contact episodes.
+2. **Pull run:** a `MOVINGRESTRAINT` drags the pair from that frame toward the
+   product and writes a data file every few hundred steps.
+3. **Window runs:** each window starts from the pull snapshot closest to its
+   center and runs NPT with a fixed restraint.
+4. **Unbias** the windows with WHAM or MBAR and read off F, the barrier and a
+   rate.
+
+The collective variables, in PLUMED with `UNITS LENGTH=A ENERGY=eV TIME=ps`:
+
+- `d1`, `d2`: the two forming C–C distances (minimum image). These are the bonds
+  measured at the target frame.
+- `xi` = (d1 + d2)/2.
+- `phi`: the ring dihedral, in radians. It is printed so you can catch an
+  exo/endo flip.
+
+A window restrains either `xi` (`cv="mean"`, about 20 windows) or `(d1, d2)`
+(`cv="pair"`, a grid). Use the 2D grid to test whether the 1D runs hide an
+asynchronous path, where one bond forms before the other.
+
+### 6a. Targets and the pull (Python, then a job)
+
+```python
+from pathlib import Path
+import numpy as np
+from MartiniFuncs.workflows.postprocess import load_analysis_cache
+from MartiniFuncs.pairs.lifetimes import contact_episodes
+from MartiniFuncs.sampling import umbrella as us
+
+cache = Path("postprocess_v5_3.75cutoff/cache")
+result, manifest = load_analysis_cache(cache)
+frame_times = np.array([f["time_ps"] for f in result["frames"]])
+episodes = contact_episodes(result["pair_candidates"], frame_times, enter=3.25, leave=3.75, max_gap_frames=200)
+e = max(episodes, key=lambda e: e.observed_span_ps)               # or filter by your criteria
+middle = us.collected_frame(result["pair_candidates"], e.first, e.second, (e.first_frame + e.last_frame) // 2,
+                            within=(e.first_frame, e.last_frame))  # nearest frame where the pair is collected
+picks = [(e.first, e.second, middle)]
+target, = us.cache_targets(cache, picks, preloaded=(result, manifest), frames_dir="umbrella/frames")
+target.to_json("umbrella/target.json")
+print(target.forming_bonds, target.forming_distances, target.approach_type)
+
+pull = us.Pull("mean", (round(target.mean_distance, 3),), (1.55,), steps=40000,      # 20 ps at 0.5 fs
+               kappa=(us.kappa_for_spacing(0.1, 400.0),))
+Path("umbrella/plumed_pull.dat").write_text(us.plumed_input(target, pull))
+Path("umbrella/in.pull").write_text(us.lammps_pull_input(
+    target, restart_file="../equilibrated_T400K_P25000bar.restart", steps=40000, write_every=200,
+    temperature_K=400.0, pressure_bar=25000.0))
+```
+
+The pull reads the equilibrated restart for units, types and masses. It then
+replaces positions, image flags, velocities and the box with the target frame
+(`read_dump`), and resets the step counter to 0. `cache_targets` reads the dump
+named in the cache. On another machine, pass `dump_file=` with a copy of the
+dump. The first call indexes the dump's frame offsets and stores them in the
+cache.
+
+Run the pull from `umbrella/` like any production run, with `lmp_in=in.pull` in
+the driver command of your `submit_4gpu.sbatch`. As with every MD job, not on
+the login node. It writes `COLVAR` and `snapshots/pull_<step>.data`.
+
+### 6b. Windows (Python, then one job per window)
+
+```python
+from MartiniFuncs.sampling import reweighting as rw
+
+colvar = rw.read_colvar("umbrella/COLVAR")
+windows = us.windows_1d(round(target.mean_distance, 1), 1.6, 0.1, temperature_K=400.0)
+# 2D alternative: us.windows_2d(1.5, 3.6, 0.15, temperature_K=400.0, max_imbalance=1.0)
+snapshots = [int(p.stem.split("_")[1]) for p in Path("umbrella/snapshots").glob("pull_*.data")]
+starts = us.assign_window_starts(colvar, windows, snapshots, timestep_ps=0.0005)
+us.write_window_inputs(target, windows, starts, "umbrella/snapshots", "umbrella/windows",
+                       steps=60000, temperature_K=400.0, pressure_bar=25000.0)
+```
+
+Each `umbrella/windows/window_###/` holds `plumed.dat` and `in.window`, and
+`windows.json` lists them all. Check `distance_from_center` in `windows.json`. A
+large value means the pull never passed close to that window, so pull further
+or more slowly. Each window is a separate job (`lmp_in=in.window` in that
+directory). The windows don't depend on each other and can all run at once.
+
+### 6c. Free energy, barrier, rate
+
+```python
+target, windows, summary = us.read_windows("umbrella/windows/windows.json")
+samples = [rw.window_samples(rw.read_colvar(f"umbrella/windows/{s['directory']}/COLVAR"), w,
+                             discard_ps=5.0, stride=10) for w, s in zip(windows, summary)]
+edges = np.linspace(1.5, 3.7, 45)
+fit = rw.wham(samples, windows, 400.0, edges)                   # or rw.mbar(samples, windows, 400.0) with pymbar
+centers, F = rw.free_energy_profile(fit["samples"], fit["log_weights"], edges, 400.0)
+found = rw.barrier_1d(centers, F, reactant_range=(2.8, 3.7), product_range=(1.5, 1.8))
+print(found, rw.tst_rate(found["barrier_eV"], 400.0), "1/s")
+centers, runs = rw.block_bootstrap(samples, windows, 400.0, edges, blocks=10, resamples=100)
+error = np.nanstd(runs, axis=0)
+```
+
+Notes:
+
+- **Use the reweighted profile.** `free_energy_profile` uses each sample's exact
+  bias. WHAM's own `free_energy_eV` evaluates the bias at bin centers, so it is
+  less accurate with stiff restraints.
+- **Any coordinate can be profiled from the same weights.** For 2D windows, pass
+  `fit["samples"].mean(axis=1)` (xi) to compare with the 1D runs. Or pass the
+  COLVAR `phi` column, taking the same rows with the same `discard_ps` and
+  `stride`.
+- **Samples must be independent.** `stride` thins correlated COLVAR rows. The
+  block bootstrap gives the error bars, and blocks should be longer than the
+  correlation time.
+- **`tst_rate` is the Eyring estimate,** (k_BT/h) exp(−ΔF‡/k_BT). Use it to
+  compare conditions, such as pressures or pull directions. It is not an
+  absolute rate: it ignores recrossing.
+- **Check for hysteresis.** Pull back from the product as well, and compare the
+  two profiles. In these near-arrested boxes the surroundings barely relax
+  during a window.
 
 ---
 
