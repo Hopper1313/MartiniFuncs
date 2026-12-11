@@ -234,6 +234,107 @@ class InternalForce:
         return InternalForce(self.specs, self.generalized * float(factor))
 
 
+def _whole_rigid_displacements(x, m):
+    """3N x 6: translations and rotations (about the centre of mass) of all atoms together."""
+    centre = (m[:, None] * x).sum(0) / m.sum()
+    columns = []
+    for k in np.eye(3):
+        columns.append(np.tile(k, len(x)))
+    for k in np.eye(3):
+        columns.append(np.cross(k, x - centre).ravel())
+    return np.array(columns).T
+
+
+def fragment_shear_projector(positions, masses, first, second):
+    """Force projector (3N x 3N): of the two fragments' 12 rigid motions, keep only the squeeze.
+
+    The relative rigid motions of fragment `second` against `first` come from
+    McUtils orientation_expansion (what cmcc's remove_fragment_transrot
+    projects out: 3 relative translations + 3 relative rotations); with the 6
+    whole-pair translations/rotations they span all 12 rigid motions of the
+    two fragments. The squeeze, the relative translation along the line between
+    the fragments' centres of mass, is kept; the other 11 (whole-pair
+    translations and rotations, 2 shear, 3 relative rotations) are removed.
+    Everything is done in the mass metric (the removed part is m_i times a
+    rigid acceleration, as an inertial force would be), so F' = P F has no net
+    force or torque, no torque on either fragment about its own centre of mass
+    and no relative force across the line of centres, while the generalized
+    force on the squeeze and on every vibration within either fragment (those
+    are mass-orthogonal to the fragment's rigid motions) is that of F. A
+    Euclidean trans/rot projection of F' (InternalForce.from_cartesian)
+    changes nothing.
+    """
+    import McUtils.Numputils as nput
+    x = np.asarray(positions, dtype=float)
+    m = np.asarray(masses, dtype=float)
+    first, second = np.asarray(first, dtype=int), np.asarray(second, dtype=int)
+    n = 3 * len(x)
+    w = np.repeat(m, 3)                                   # mass metric (diagonal)
+    sq = np.sqrt(w)
+    relative = np.asarray(nput.orientation_expansion(x, first, second, masses=m)[1], dtype=float).reshape(-1, n).T
+    overall = _whole_rigid_displacements(x, m)
+    rigid = np.hstack([relative, overall])
+    if np.linalg.matrix_rank(sq[:, None] * rigid, tol=1e-8) != 12:
+        raise ValueError("the fragments' rigid motions do not span 12 directions")
+    m1, m2 = m[first].sum(), m[second].sum()
+    c1 = (m[first, None] * x[first]).sum(0) / m1
+    c2 = (m[second, None] * x[second]).sum(0) / m2
+    axis = (c2 - c1) / np.linalg.norm(c2 - c1)
+    squeeze = np.zeros_like(x)
+    squeeze[first] = -axis * m2 / (m1 + m2)
+    squeeze[second] = axis * m1 / (m1 + m2)
+    kept = squeeze.reshape(-1, 1)
+    # removed motions: the rigid ones mass-orthogonal to the squeeze
+    removed = rigid - kept @ np.linalg.solve(kept.T @ (w[:, None] * kept), kept.T @ (w[:, None] * rigid))
+    u, s, _ = np.linalg.svd(sq[:, None] * removed, full_matrices=False)
+    u = u[:, s > 1e-8 * s.max()]
+    if u.shape[1] != 11:
+        raise ValueError(f"expected 11 rigid motions besides the squeeze, got {u.shape[1]}")
+    return np.eye(n) - (sq[:, None] * u) @ (u.T / sq[None, :])
+
+
+@dataclass(frozen=True)
+class ProjectedInternalForce:
+    """An InternalForce whose Cartesian force is re-projected at every geometry.
+
+    cartesian(x) = P(x) B(x)^T f_q with P = fragment_shear_projector at x: the
+    pair's net force/torque, the shear and the relative rotations of the two
+    fragments are removed wherever the force is evaluated, not only where f_q
+    was fitted. The result is not the gradient of a potential, so work is the
+    line integral of the applied force along the straight path start -> end
+    (path_points trapezoid nodes), not f_q . dq.
+    """
+    base: InternalForce
+    masses: np.ndarray
+    first: np.ndarray
+    second: np.ndarray
+    path_points: int = 201
+
+    @property
+    def specs(self):
+        return self.base.specs
+
+    @property
+    def generalized(self):
+        return self.base.generalized
+
+    def cartesian(self, positions):
+        positions = np.asarray(positions, dtype=float)
+        projector = fragment_shear_projector(positions, self.masses, self.first, self.second)
+        return (projector @ self.base.cartesian(positions).ravel()).reshape(-1, 3)
+
+    def work(self, start, end):
+        start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
+        step = end - start
+        path = np.linspace(0.0, 1.0, self.path_points)
+        integrand = [float(np.sum(self.cartesian(start + t * step) * step)) for t in path]
+        return float(np.trapezoid(integrand, path))
+
+    def scaled(self, factor):
+        return ProjectedInternalForce(self.base.scaled(factor), self.masses, self.first, self.second,
+                                      self.path_points)
+
+
 # ---- input -------------------------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -407,7 +508,7 @@ class ForceModifiedResult:
 def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spin=1, scale_force=1.0,
                     specs=None, role_labels=None, tol=0.01, max_iterations=500, optimizer_method="bfgs",
                     profile_generator="ase-dimer", initial_ts_step=1, num_ts_steps=3, ts_opt_settings=None,
-                    check_ts=True, ts_check_options=None, **options):
+                    check_ts=True, ts_check_options=None, remove_fragment_shear=True, **options):
     """Steps 4-6 for one PairInput: cmcc ForceOptimizer.reoptimize_with_force under f_q.
 
     reference_ts: the TS as Atoms in the pair's atom order with pair_role
@@ -430,17 +531,38 @@ def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spi
     force calls by finite differences), with the reference's two shortest
     intermolecular heavy-atom distances as the forming bonds unless
     ts_check_options gives "forming"; other ts_check_options go to
-    check_transition_state. Further options go to reoptimize_with_force.
+    check_transition_state. remove_fragment_shear (default True) first projects
+    the shear and relative rotations of the two pair members, and the pair's
+    net force and torque, out of F_ext in the mass metric
+    (fragment_shear_projector, at the MD geometry); the squeeze between them
+    and the forces within each member are kept. The applied force is then
+    re-projected at every geometry (ProjectedInternalForce), so no shear or
+    relative rotation reappears as the pair moves; it is no longer
+    conservative and the work is the straight-path line integral. Without the
+    projection a constant shear slides one molecule across the other in the
+    reactant optimization, and the net force is removed by the Euclidean
+    projection of from_cartesian, which leaks part of it into the relative
+    motion. Further options go to reoptimize_with_force.
     """
     from cmcc_reactions.optimal_directions import ForceOptimizer
     bohr, hartree = _units()
     symbols = pair.atoms.get_chemical_symbols()
     if reference_ts.get_chemical_symbols() != symbols:
         raise ValueError("reference_ts must be in the pair's atom order (see pair_input)")
+    labels = role_labels or tuple(dict.fromkeys(np.asarray(reference_ts.arrays["pair_role"]).astype(str)))
     if specs is None:
-        labels = role_labels or tuple(dict.fromkeys(np.asarray(reference_ts.arrays["pair_role"]).astype(str)))
         specs = pair_internal_coordinates(reference_ts, role_labels=labels)
-    force = InternalForce.from_cartesian(specs, pair.atoms.positions, pair.external_forces).scaled(scale_force)
+    external = np.asarray(pair.external_forces, dtype=float)
+    if remove_fragment_shear:
+        roles = np.asarray(reference_ts.arrays["pair_role"]).astype(str)
+        first, second = np.flatnonzero(roles == labels[0]), np.flatnonzero(roles == labels[1])
+        masses = pair.atoms.get_masses()
+        projector = fragment_shear_projector(pair.atoms.positions, masses, first, second)
+        external = (projector @ external.ravel()).reshape(-1, 3)
+        force = ProjectedInternalForce(InternalForce.from_cartesian(specs, pair.atoms.positions, external),
+                                       masses, first, second).scaled(scale_force)
+    else:
+        force = InternalForce.from_cartesian(specs, pair.atoms.positions, external).scaled(scale_force)
 
     def displacements(_reference, coords):
         return force.cartesian(np.asarray(coords, dtype=float).reshape(-1, 3) / bohr).reshape(1, -1)

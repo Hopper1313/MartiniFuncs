@@ -166,6 +166,102 @@ class InternalForceTests(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_CMCC, "cmcc-reactions / Psience not importable")
+class FragmentShearProjectorTests(unittest.TestCase):
+    """Of the two fragments' rigid motions only the squeeze survives; forces within each fragment are kept."""
+
+    @classmethod
+    def setUpClass(cls):
+        from MartiniFuncs.reactions.force_modified import fragment_shear_projector
+        complex_ = reference_structure("reactant_complex")
+        roles = np.asarray(complex_.arrays["pair_role"]).astype(str)
+        cls.x, cls.m = complex_.positions, complex_.get_masses()
+        cls.a, cls.b = np.flatnonzero(roles == "ANT"), np.flatnonzero(roles == "MA")
+        cls.forces = np.random.default_rng(7).normal(scale=0.3, size=(len(complex_), 3))
+        cls.projector = fragment_shear_projector(cls.x, cls.m, cls.a, cls.b)
+        cls.projected = (cls.projector @ cls.forces.ravel()).reshape(-1, 3)
+        ca = (cls.m[cls.a, None] * cls.x[cls.a]).sum(0) / cls.m[cls.a].sum()
+        cb = (cls.m[cls.b, None] * cls.x[cls.b]).sum(0) / cls.m[cls.b].sum()
+        cls.centres = {"a": ca, "b": cb}
+        cls.axis = (cb - ca) / np.linalg.norm(cb - ca)
+
+    def squeeze(self, forces):
+        ma, mb = self.m[self.a].sum(), self.m[self.b].sum()
+        return float(self.axis @ (ma * forces[self.b].sum(0) - mb * forces[self.a].sum(0)) / (ma + mb))
+
+    def test_no_net_force_or_torque(self):
+        centre = (self.m[:, None] * self.x).sum(0) / self.m.sum()
+        assert_allclose(self.projected.sum(0), 0, atol=1e-10)
+        assert_allclose(np.cross(self.x - centre, self.projected).sum(0), 0, atol=1e-10)
+
+    def test_no_shear_or_torque_on_either_fragment(self):
+        for key, rows in (("a", self.a), ("b", self.b)):
+            net = self.projected[rows].sum(0)
+            assert_allclose(net - (net @ self.axis) * self.axis, 0, atol=1e-10, err_msg=f"shear on {key}")
+            torque = np.cross(self.x[rows] - self.centres[key], self.projected[rows]).sum(0)
+            assert_allclose(torque, 0, atol=1e-10, err_msg=f"torque on {key}")
+
+    def test_squeeze_is_kept(self):
+        self.assertAlmostEqual(self.squeeze(self.projected), self.squeeze(self.forces), places=10)
+        self.assertGreater(abs(self.squeeze(self.forces)), 1e-3)
+
+    def test_vibrations_within_each_fragment_keep_their_force(self):
+        from MartiniFuncs.reactions.force_modified import _whole_rigid_displacements
+        w = np.repeat(self.m, 3)
+        rng = np.random.default_rng(11)
+        for rows in (self.a, self.b):
+            rigid = np.zeros((self.x.size, 6))
+            block = _whole_rigid_displacements(self.x[rows], self.m[rows])
+            idx = (3 * rows[:, None] + np.arange(3)).ravel()
+            rigid[idx] = block
+            v = np.zeros(self.x.size)
+            v[idx] = rng.normal(size=idx.size)
+            v -= rigid @ np.linalg.solve(rigid.T @ (w[:, None] * rigid), rigid.T @ (w * v))    # pure vibration
+            self.assertAlmostEqual(v @ self.projected.ravel(), v @ self.forces.ravel(), places=10)
+
+    def projected_force(self):
+        from MartiniFuncs.reactions.force_modified import (InternalForce, ProjectedInternalForce,
+                                                           pair_internal_coordinates)
+        specs = pair_internal_coordinates(reference_structure("transition_state"), role_labels=("ANT", "MA"))
+        return ProjectedInternalForce(InternalForce.from_cartesian(specs, self.x, self.projected), self.m, self.a,
+                                      self.b)
+
+    def test_reprojected_force_has_no_shear_at_other_geometries(self):
+        force = self.projected_force()
+        x = reference_structure("transition_state").positions         # far from where f_q was fitted
+        f = force.cartesian(x)
+        centre = (self.m[:, None] * x).sum(0) / self.m.sum()
+        assert_allclose(f.sum(0), 0, atol=1e-10)
+        assert_allclose(np.cross(x - centre, f).sum(0), 0, atol=1e-10)
+        ca = (self.m[self.a, None] * x[self.a]).sum(0) / self.m[self.a].sum()
+        cb = (self.m[self.b, None] * x[self.b]).sum(0) / self.m[self.b].sum()
+        axis = (cb - ca) / np.linalg.norm(cb - ca)
+        for rows, c in ((self.a, ca), (self.b, cb)):
+            net = f[rows].sum(0)
+            assert_allclose(net - (net @ axis) * axis, 0, atol=1e-10)
+            assert_allclose(np.cross(x[rows] - c, f[rows]).sum(0), 0, atol=1e-10)
+        unprojected = force.base.cartesian(x)                        # the constant f_q alone does shear here
+        net = unprojected[self.b].sum(0)
+        self.assertGreater(np.linalg.norm(net - (net @ axis) * axis), 1e-3)
+
+    def test_reprojected_force_turns_with_the_molecule(self):
+        from scipy.spatial.transform import Rotation
+        force = self.projected_force()
+        x = reference_structure("transition_state").positions
+        rotation = Rotation.random(random_state=3).as_matrix()
+        assert_allclose(force.cartesian(x @ rotation.T + 2.0), force.cartesian(x) @ rotation.T, atol=1e-10)
+
+    def test_reprojected_force_is_the_fitted_force_where_it_was_fitted(self):
+        assert_allclose(self.projected_force().cartesian(self.x), self.projected, atol=1e-9)
+
+    def test_internal_force_reproduces_the_projected_force(self):
+        from MartiniFuncs.reactions.force_modified import InternalForce, pair_internal_coordinates
+        ts = reference_structure("transition_state")
+        specs = pair_internal_coordinates(ts, role_labels=("ANT", "MA"))
+        force = InternalForce.from_cartesian(specs, self.x, self.projected)
+        assert_allclose(force.cartesian(self.x), self.projected, atol=1e-9)
+
+
+@unittest.skipUnless(HAS_CMCC, "cmcc-reactions / Psience not importable")
 class TransitionStateCheckTests(unittest.TestCase):
     """Force-modified Hessian and the one-imaginary-mode / concerted-bond-formation test."""
 
