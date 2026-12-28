@@ -365,9 +365,10 @@ timestep        ${{dt_ps}}
 # PLUMED's MOVINGRESTRAINT/COLVAR count steps from here
 reset_timestep  0
 
+# LAMMPS requires fix plumed before any fix that computes pressure, such as fix npt
+fix             umbrella all plumed plumedfile {plumed_file} outfile {plumed_log}
 fix             integrate_npt all npt temp ${{my_temp}} ${{my_temp}} ${{t_damp}} &
                                       iso ${{my_pressure}} ${{my_pressure}} ${{p_damp}}
-fix             umbrella all plumed plumedfile {plumed_file} outfile {plumed_log}
 
 thermo_style    custom step time temp pe ke etotal press vol density
 thermo_modify   norm no
@@ -381,17 +382,24 @@ def _settings(temperature_K, pressure_bar, t_damp, p_damp, dt_ps, thermo_every):
                 p_damp=float(p_damp), dt_ps=float(dt_ps), thermo_every=int(thermo_every))
 
 
-def lammps_pull_input(target, *, restart_file, steps, write_every, temperature_K, pressure_bar,
+def lammps_pull_input(target, *, steps, write_every, temperature_K, pressure_bar, restart_file=None,
+                      data_file=None, atom_style="atomic", dump_every=None, elements=("C", "H", "N", "O"),
                       plumed_file="plumed_pull.dat", snapshot_dir="snapshots", t_damp=0.1, p_damp=1.0,
                       dt_ps=0.0005, thermo_every=1000):
-    """LAMMPS input for the pulling run: restart settings, the target frame via read_dump, NPT + PLUMED pull.
+    """LAMMPS input for the pulling run: the target's frame, then NPT + PLUMED pull.
 
-    restart_file supplies units, atom style, types, masses and the box; the
-    frame itself (positions, image flags, velocities, box) comes from
-    target.frame_file with read_dump. A data file is written at step 0 and
-    every write_every steps, as snapshot_dir/pull_<step>.data.
+    Give exactly one start. data_file: a write_data file of the target's own
+    frame (positions, velocities, masses, box). restart_file: supplies units,
+    atom style, types, masses and the box, while the frame itself (positions,
+    image flags, velocities, box) comes from target.frame_file with read_dump.
+    A data file is written at step 0 and every write_every steps, as
+    snapshot_dir/pull_<step>.data. dump_every, if given, also writes
+    pull.lammpstrj (positions, for relabeling with another model); elements
+    names the atom types in order.
     """
-    if target.frame_file is None:
+    if (restart_file is None) == (data_file is None):
+        raise ValueError("Give exactly one of restart_file and data_file")
+    if restart_file is not None and target.frame_file is None:
         raise ValueError("target.frame_file is not set; make targets with cache_targets(frames_dir=...)")
     steps, write_every = int(steps), int(write_every)
     if steps < 1 or write_every < 1:
@@ -402,12 +410,29 @@ def lammps_pull_input(target, *, restart_file, steps, write_every, temperature_K
 variable        write_every    equal {write_every}
 variable        snapshot_dir   string {snapshot_dir}
 variable        snap_step      equal step
-
+"""
+    if data_file is not None:
+        text += f"""
+units           metal
+atom_style      {atom_style}
+boundary        p p p
+# This target's frame: positions, velocities, masses and box
+read_data       {data_file}
+"""
+    else:
+        text += f"""
 read_restart    {restart_file}
 # This target's frame: positions, image flags, velocities and box from the dump
 read_dump       {target.frame_file} {target.timestep} x y z vx vy vz ix iy iz box yes replace yes
 """
     text += _DYNAMICS.format(plumed_file=plumed_file, plumed_log="plumed_pull.log")
+    if dump_every is not None:
+        if int(dump_every) < 1:
+            raise ValueError("dump_every must be positive")
+        text += f"""
+dump            frames all custom {int(dump_every)} pull.lammpstrj id type element x y z
+dump_modify     frames element {' '.join(elements)} sort id
+"""
     text += """
 shell           mkdir ${snapshot_dir}
 write_data      ${snapshot_dir}/pull_0.data

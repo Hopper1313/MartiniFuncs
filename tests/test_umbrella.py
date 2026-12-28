@@ -116,6 +116,22 @@ class WindowAndInputTests(unittest.TestCase):
         self.assertTrue(lmp.rstrip().splitlines()[-1].startswith("run"))
         self.assertIn('"write_data ${snapshot_dir}/pull_${snap_step}.data"', lmp)
 
+        # A pull can also start from a data file of the target's own frame (no frame_file needed).
+        from_data = us.lammps_pull_input(target, data_file="start.data", steps=20000, write_every=500,
+                                         temperature_K=T, pressure_bar=25000, dump_every=100)
+        self.assertIn("read_data       start.data", from_data)
+        self.assertNotIn("read_restart", from_data)
+        self.assertNotIn("read_dump", from_data)
+        self.assertIn("dump            frames all custom 100 pull.lammpstrj id type element x y z", from_data)
+        self.assertNotIn("pull.lammpstrj", lmp)
+        self.assertTrue(from_data.rstrip().splitlines()[-1].startswith("run"))
+        window_text = us.lammps_window_input(data_file="s.data", steps=10, temperature_K=T, pressure_bar=1)
+        for text in (lmp, from_data, window_text):      # LAMMPS stops if fix npt is defined before fix plumed
+            self.assertLess(text.index("umbrella all plumed"), text.index("integrate_npt all npt"))
+        for starts in ({}, dict(restart_file="a", data_file="b")):
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                us.lammps_pull_input(framed, steps=10, write_every=1, temperature_K=T, pressure_bar=1, **starts)
+
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "target.json"
             framed.to_json(path)
