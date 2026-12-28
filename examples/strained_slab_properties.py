@@ -52,6 +52,9 @@ def main(argv=None):
     ap.add_argument("--delta", type=float, default=0.005, help="strain step for the in-plane stiffness")
     ap.add_argument("--fmax", type=float, default=0.01)
     ap.add_argument("--steps", type=int, default=1500)
+    ap.add_argument("--removal-fmax", type=float, default=0.02, help="fmax of the removal (pull-off) relaxations")
+    ap.add_argument("--removal-steps", type=int, default=600)
+    ap.add_argument("--no-stiffness", action="store_true", help="skip the +/- delta Q2D relaxations")
     ap.add_argument("--out", default="strained_slab.json")
     ap.add_argument("--model", default=None)
     ap.add_argument("--task", default="omc")
@@ -132,19 +135,24 @@ def main(argv=None):
                               "mJ_m2": de / area0 * EV_A2_TO_J_M2 * 1000}
             row["strain_energy"] = {"relaxed": per(e_rel - ref["relaxed_energy"]), "rigid": per(row["rigid_energy"] - e0u),
                                     "affine": per(row["affine_energy"] - e0u)}
-        log(f"{name}: in-plane stiffness (6 relaxations)")
-        Q = stiffness(a_rel)
-        log(f"{name}: Q2D diag {np.round(np.diag(Q), 2).tolist()} N/m")
-        row["Q2D_N_m"] = Q.tolist()
-        row["Q_GPa"] = (Q / (slab.thickness * 1e-10) / 1e9).tolist()
+        Q = None
+        if not args.no_stiffness:
+            log(f"{name}: in-plane stiffness (6 relaxations)")
+            Q = stiffness(a_rel)
+            log(f"{name}: Q2D diag {np.round(np.diag(Q), 2).tolist()} N/m")
+            row["Q2D_N_m"] = Q.tolist()
+            row["Q_GPa"] = (Q / (slab.thickness * 1e-10) / 1e9).tolist()
         if args.removal is None or name in args.removal:
             big = build_slab(crystal, hkl, layers=layers, termination=term, vacuum=args.vacuum, min_lengths=args.min_lengths)
             big.atoms = strained(big.atoms, eps, True)
             log(f"{name}: removal energies on a {len(big.atoms)}-atom slab (slab + one vacancy relaxation per site)")
             res = site_removal_energies(big, calc, previous["gas"], side="top", relax=True, n_fixed_layers=1,
-                                        fmax=0.02, steps=600, lattice_energy=latt, log=log)
+                                        fmax=args.removal_fmax, steps=args.removal_steps, lattice_energy=latt, log=log,
+                                        logfile="-")   # every optimizer step printed
             row["removal"] = [{k: r.get(k) for k in ("site", "molecule", "multiplicity", "vertical_kJ_mol", "vertical_relaxed_kJ_mol",
-                                                     "adiabatic_kJ_mol", "adiabatic_over_lattice", "converged")} for r in res["sites"]]
+                                                     "adiabatic_kJ_mol", "adiabatic_over_lattice", "converged",
+                                                     "steps_slab", "steps_vacancy")} for r in res["sites"]]
+            row["removal_fmax"] = args.removal_fmax
             row["removal_n_atoms"] = len(big.atoms)
             write(sdir / f"{name}_removal_intact.extxyz", res["slab_atoms"])
         row["seconds"] = time.time() - t0
@@ -153,7 +161,7 @@ def main(argv=None):
         se = row.get("strain_energy", {}).get("relaxed", {})
         print(f"{hkl} T{args.termination} {name:14s} principal {np.round(row['principal'], 4).tolist()}  "
               f"E_strain {se.get('kJ_mol', 0):.3f} kJ/mol ({se.get('mJ_m2', 0):.2f} mJ/m^2)  "
-              f"Q2D diag {np.round(np.diag(Q), 1).tolist()} N/m  removal "
+              f"Q2D diag {np.round(np.diag(Q), 1).tolist() if Q is not None else '-'} N/m  removal "
               f"{[round(r['adiabatic_kJ_mol'], 1) for r in row.get('removal', [])]}  [{row['seconds']:.0f} s]", flush=True)
 
 

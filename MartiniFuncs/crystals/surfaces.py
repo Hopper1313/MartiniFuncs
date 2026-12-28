@@ -325,10 +325,11 @@ def surface_sites(slab: Slab, side="top", depth=3.0, tol=0.3):
 
 def site_removal_energies(slab: Slab, calculator, gas_energy, *, side="top", depth=3.0, relax=True,
                           n_fixed_layers=1, fmax=0.02, steps=600, optimizer="BFGS", lattice_energy=None,
-                          min_image_distance=12.0, sites=None, log=None):
+                          min_image_distance=12.0, sites=None, log=None, logfile=None):
     """Removal energies (as in molecule_removal_energy) of every distinct exposed molecule (surface_sites).
 
     log: callable(str) called after the intact slab and after each site (progress).
+    logfile: optimizer log for every relaxation ("-" prints each step).
 
     The intact slab is evaluated, and relaxed, once; each site then costs two
     single points and one vacancy relaxation. gas_energy: eV or {formula: eV}.
@@ -348,8 +349,10 @@ def site_removal_energies(slab: Slab, calculator, gas_energy, *, side="top", dep
     relaxed, e_slab_rel, conv_slab, n_slab = atoms, e_slab, True, 0
     if relax:
         relaxed = atoms.copy()
+        if log:
+            log(f"removal: relaxing the intact {len(relaxed)}-atom slab to fmax {fmax}")
         e_slab_rel, conv_slab, n_slab = relax_positions(relaxed, calculator, fmax=fmax, steps=steps,
-                                                        optimizer=optimizer,
+                                                        optimizer=optimizer, logfile=logfile,
                                                         fixed=_fixed_layer_atoms(relaxed, slab.layers, n_fixed_layers))
     if log:
         log(f"removal: intact slab relaxed in {n_slab} steps; {len(sites)} sites to remove")
@@ -384,7 +387,10 @@ def site_removal_energies(slab: Slab, calculator, gas_energy, *, side="top", dep
             row["vertical_relaxed_eV"] = (single(relaxed[~gone]) + float(isolated(relaxed, gone).get_potential_energy())
                                           - e_slab_rel)
             vacancy = relaxed[~gone]
+            if log:
+                log(f"removal site {s['site']}: relaxing the vacancy slab to fmax {fmax}")
             e_vac, conv_vac, n_vac = relax_positions(vacancy, calculator, fmax=fmax, steps=steps, optimizer=optimizer,
+                                                     logfile=logfile,
                                                      fixed=_fixed_layer_atoms(vacancy, slab.layers, n_fixed_layers))
             vacancy.calc = None
             row.update(adiabatic_eV=e_vac + e_gas - e_slab_rel, converged=bool(conv_slab and conv_vac),
