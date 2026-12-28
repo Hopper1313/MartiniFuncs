@@ -124,8 +124,9 @@ def collect(label, runs, out):
             if not run.get("md"):
                 run["md"] = md
             run["md_total_ps"], run["md_rate_s_per_ps"] = total, rate
-            secs = [int(x) for x in re.findall(r"\[\s*(\d+) s\]", (d / "job.log").read_text(errors="ignore"))]
-            run["wall_seconds"] = secs[-1] if secs else None
+            secs = [int(x) for x in re.findall(r"(?m)^\[\s*(\d+) s\]", (d / "job.log").read_text(errors="ignore"))]
+            # a resumed run has its logs joined, and each part starts its clock again: add up the parts
+            run["wall_seconds"] = sum(a for a, b in zip(secs, secs[1:] + [-1]) if b < a) if secs else None
         key = f"{label}: {tag}" if label else tag
         out[key] = run
         print(key, "stages", list(run["stages"]), "md points", len(run.get("md", [])), "pull-offs", len(run.get("pull_off", [])))

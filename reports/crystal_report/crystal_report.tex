@@ -1,0 +1,273 @@
+\documentclass[9pt,twocolumn]{extarticle}
+\usepackage[letterpaper,hmargin=0.55in,vmargin=0.48in,columnsep=0.22in]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage{graphicx,booktabs,siunitx,microtype}
+\usepackage[font=footnotesize,labelfont=bf,labelsep=period,skip=3pt]{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\bfseries\normalsize}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\normalfont\bfseries\itshape\small}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{5pt}{1.5pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1pt}
+\setlength{\parskip}{0pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt}
+\renewcommand{\dbltopfraction}{0.95}\renewcommand{\topfraction}{0.95}\renewcommand{\textfraction}{0.05}\renewcommand{\dblfloatpagefraction}{0.9}
+\sisetup{group-minimum-digits=4,detect-all}
+\newcommand{\hkl}[1]{(#1)}
+\renewcommand{\bar}[1]{\overline{#1}}
+\newcommand{\Elatt}{E_{\mathrm{latt}}}
+\newcommand{\kJ}{\si{\kilo\joule\per\mole}}
+\newcommand{\mJ}{\si{\milli\joule\per\square\metre}}
+
+\title{\vspace{-1.6em}\bfseries\large Anthracene and maleic anhydride crystals, surfaces and interfaces\\
+with a universal machine-learned potential: methods and results}
+\author{\normalsize MartiniFuncs crystal workflows \textperiodcentered\ internal technical report}
+\date{\normalsize December 2026}
+
+\begin{document}
+\twocolumn[
+\maketitle
+\vspace{-2.2em}
+\begin{center}\begin{minipage}{0.93\textwidth}\small
+\textbf{Abstract.} A workflow turns crystallographic information files into whole-molecule slabs, matched two-crystal
+interfaces for collision molecular dynamics, and the bulk, surface, elastic and single-molecule pull-off properties
+needed to set up and interpret them. We apply it to anthracene and maleic anhydride with the UMA universal potential
+(\texttt{omc} task, PBE+D3 training data).
+Lattice energies are $-107.4$ and $-76.4$\,\kJ{}, giving sublimation enthalpies of 102.5 and 71.4\,\kJ{}.
+Relaxed surface energies converge to $\pm$1--2\,\mJ{} at 20\,\AA{} slabs; the lowest are anthracene \hkl{0\,0\,1}
+(76.7\,\mJ{}) and maleic anhydride \hkl{1\,0\,0}\,T2 (111.4\,\mJ{}), which are also the easiest cleavage planes.
+A screen of nine face pairs identifies anthracene \hkl{1\,1\,0}\,$|$\,maleic anhydride \hkl{1\,0\,0}\,T2 as the best
+Diels--Alder contact (13 of 28 anthracene sites aligned at 1.17\% strain). UMA-omc overestimates anthracene's elastic
+stiffness about five-fold against experiment and stiffens about twenty-fold on compression relative to expansion,
+a model artefact; two molecular-data models are closer to experiment but contract the cells by $\sim$10\%. The interface mismatch strain changes single-molecule pull-off energies by less than
+1\,\kJ{} on the recommended pair, whereas molecules in amorphous aggregates are bound 20--50\% more weakly than on
+crystal faces.
+\end{minipage}\end{center}
+\vspace{0.5em}
+{\centering\includegraphics[width=\textwidth]{fig1_structures.pdf}\par}
+\captionof{figure}{Structures. (a,b) UMA-omc unit cells with whole molecules. (c) Equilibrium (Wulff) shapes from the relaxed
+surface energies; coloured faces are labelled with their area fractions. (d) The recommended interface, anthracene
+\hkl{1\,1\,0} below maleic anhydride \hkl{1\,0\,0}\,T2, built with the mismatch strain shared (side view, 18--21\,\AA{}
+slabs, periodic in plane).}\label{fig:struct}
+\vspace{0.6em}]
+
+\section{Introduction}
+Reactive collisions between organic crystals (here the Diels--Alder pair anthracene + maleic anhydride) are simulated
+with large interface models built through many choices: which faces meet, at which termination, rotation and registry,
+and how the lattice mismatch is absorbed. Each can bias what is measured afterwards. We document those choices, the
+bulk and surface properties behind them, the elastic constants supplied for continuum (FEM) models, and two controls on
+interface pull-off energies: the artificial mismatch strain, and crystalline versus amorphous environments.
+
+\section{Methods}
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{fig2_surfaces.pdf}
+\caption{Surfaces (UMA-omc). (a) Relaxed surface energy of the lowest termination of each face (bars, linear fit over
+20--50\,\AA{} slabs), unrelaxed cleaved value (circles) and Wulff area fraction (right; pale bars: $<$2\%).
+(b) Relaxed $\gamma$ against slab thickness for the faces used in interfaces. (c) Single-molecule removal energy of
+every symmetry-distinct exposed site; dashed and dotted lines mark $|\Elatt|$ and $2|\Elatt|$.}
+\label{fig:surf}
+\end{figure*}
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{fig3_elastic.pdf}
+\caption{Elastic response with three potentials. (a,b) Anthracene stiffness constants (static, relaxed ions, $\pm$0.5\%
+strain, point-group averaged) against room-temperature ultrasonic values (circles; $C_{66}$ and off-diagonal terms not
+available). (c) Local bulk modulus from $\pm$2\% isotropic volume scans with rigid molecules: open, expansion; filled,
+compression.}
+\label{fig:elastic}
+\end{figure*}
+
+\subsection{Structures, slabs and terminations}
+CIFs are parsed with ASE's tokenizer and the file's own symmetry operators\,\cite{ase}; molecules are reassembled
+from a covalent bond graph (radii $\times1.3$) and the major disorder component is kept. Slabs are built on a
+right-handed Miller basis (determinant 1, stacking vector on the $(hkl)$ side) and cut between centre-of-mass layers,
+so a slab is always stoichiometric and no molecule is split. Distinct cut planes (terminations T$n$) are ranked by contacts broken per nm$^2$. Symmetry-distinct faces come from spglib/pymatgen\,\cite{spglib,pymatgen};
+Bravais--Friedel--Donnay--Harker (BFDH) interplanar spacings with systematic absences\,\cite{bfdh} rank candidate
+faces before any energy is computed.
+
+\subsection{Energies and surface properties}
+All energies use UMA \texttt{uma-s-1p2p1}\,\cite{uma} with the \texttt{omc} task (molecular-crystal, PBE+D3),
+6\,\AA{} cutoff, on CPU. The bulk cell is relaxed with atoms and lattice together (Fr\'echet cell filter with fixed
+space group) until all stress components are below 0.002\,GPa; gas-phase molecules are relaxed with the same model.
+The lattice energy is $\Elatt=E_\mathrm{crystal}/N-E_\mathrm{gas}$ and $\Delta H_\mathrm{sub}(298\,\mathrm{K})\approx-\Elatt-2RT$.
+Surface energies $\gamma=(E_\mathrm{slab}-Ne_\mathrm{bulk})/2A$ are computed for every termination of every candidate
+face, with atoms relaxed and the in-plane lattice held at the bulk value (the vacuum leaves the normal free).
+To remove any mismatch between slab interior and bulk reference, $\gamma$ is taken from the intercept of a linear fit
+$E_\mathrm{slab}(n)=ne_\mathrm{layer}+2\gamma A$ over 20--50\,\AA{} slabs. Equilibrium shapes follow the Wulff
+construction; growth shapes follow the attachment-energy model\,\cite{hartman}, $E_\mathrm{att}=e_\mathrm{bulk}-e_\mathrm{slice}$;
+the cleavage work is $W_\mathrm{cl}=2\gamma$. Single-molecule removal (pull-off) energies are computed for every
+symmetry-distinct exposed molecule of a face on slabs at least 15\,\AA{} wide: \emph{vertical}, with all geometries
+frozen, and \emph{adiabatic}, with the vacancy slab and the gas molecule relaxed (central layer fixed).
+
+\subsection{Elastic constants}
+Following standard practice for first-principles elastic tensors\,\cite{dejong}, each of the six Voigt strains
+($\pm$0.5\%, engineering shear) is applied to the tightly relaxed cell ($f_\mathrm{max}=5\times10^{-4}$\,eV\,\AA$^{-1}$),
+molecules are displaced rigidly with the cell, ions are relaxed at fixed strained cell, and
+$C_{ij}=(\sigma_i^+-\sigma_i^-)/2\varepsilon_j$ from the Cauchy stress. The tensor is symmetrised and averaged over the
+crystal point group; Voigt--Reuss--Hill moduli\,\cite{hill}, directional Young's moduli and the in-plane stiffness of each
+face follow. To separate model from method, it was repeated with UMA's \texttt{omol} task and with MACE-OMOL\,\cite{mace,omol25},
+both trained on isolated-molecule $\omega$B97M-V data.
+
+\subsection{Interfaces}
+Coincident supercells of two slabs are found with the Zur--McGill algorithm\,\cite{zsl} (mirror-image matches removed).
+The map from B's cell onto A's is decomposed as $F=RU$; $R$ is B's in-plane rotation and the strain is
+$\varepsilon_k=\lambda_k(U)-1$. The strain is shared equally between the two slabs by default, with molecular centres
+following the strain so no bond is stretched. Every cell up to 1\,500\,\AA$^2$ and 3\% strain is scored for
+Diels--Alder geometry: an anthracene site is \emph{lined up} when a maleic anhydride C=C midpoint lies within 1.5\,\AA{}
+(in plane) of its C9--C10 midpoint with the axes within 30$^\circ$, evaluated at the best lateral registry.
+
+\subsection{Pull-off controls}
+\emph{Strained slabs.} To isolate the effect of the mismatch strain, single slabs are held at each slab's own strain
+tensor from the interface builder (shared or all on one side) or at $\pm$2\% biaxial strain, relaxed with free faces
+($5\times10^{-4}$\,eV\,\AA$^{-1}$), and the pull-off energies recomputed (0.005\,eV\,\AA$^{-1}$). \emph{Amorphous aggregates.} Blobs (anthracene, maleic anhydride,
+1:2 mixtures) and periodic slabs are melt-quenched with UMA-omc (550$\to$50\,K) and minimised;
+every surface molecule is pulled off, and after the hole relaxes the molecule is reinserted and re-minimised, so that a
+glass that rearranges into a lower basin is not credited to the removal.
+
+\section{Results}
+\subsection{Bulk crystals}
+\begin{figure*}[t]
+\centering\includegraphics[width=\textwidth]{fig4_interfaces.pdf}
+\caption{Interfaces and pull-off. (a) Nine face pairs: maximum strain against the fraction of anthracene contact
+sites lined up with a maleic anhydride C=C at the best registry, for the least-strained cell (circles) and the
+Diels--Alder pick (squares); filled, the recommended pair. (b) Pull-off shift for a slab held at an interface
+mismatch strain (recommended or high-strain pair, shared or all on that slab) or $\pm$2\% biaxial strain; two sites per
+slab; band $\pm$1.5\,\kJ. (c) Relaxed pull-off energies from melt-quenched blobs and slabs (diamonds: 1:2 mixtures), with the crystal-face sites (black ticks) and $|\Elatt|$ (dashed); bars are means.}
+\label{fig:iface}
+\end{figure*}
+
+Both crystals keep their space groups on relaxation (Table~\ref{tab:bulk}). Anthracene's energy surface is unusually flat on
+expansion: a relaxation stopped at $f_\mathrm{max}=0.01$\,eV\,\AA$^{-1}$ ends 3.9\% larger in volume than the tight
+minimum ($-3.9$\% vs.\ CIF) for only 7.8\,meV per molecule (0.75\,\kJ{}). Surface and interface calculations used the
+looser cell; lattice energies differ by $<$1\,\kJ{} between the two, and the elastic constants use the tight cell.
+The sublimation enthalpy of anthracene (102.5\,\kJ{}) is close to the commonly quoted experimental value of about
+100\,\kJ{}.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Bulk and surface summary (UMA-omc). $\gamma$: lowest-termination relaxed value from the 20--50\,\AA{} fit.
+$E_\mathrm{att}$: weakest-binding face.}
+\label{tab:bulk}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & anthracene & maleic anhydride\\
+\midrule
+space group, $Z$ & $P2_1/a$, 2 & $P2_12_12_1$, 4\\
+$\Delta V$ vs.\ CIF (tight) & $-3.88$\% & $-1.18$\%\\
+density (g\,cm$^{-3}$) & 1.297 & 1.551\\
+$\Elatt$ (\kJ) & $-107.4$ & $-76.4$\\
+$\Delta H_\mathrm{sub}$, 298\,K (\kJ) & 102.5 & 71.4\\
+lowest $\gamma$ (\mJ) & \hkl{0\,0\,1} 76.7 & \hkl{1\,0\,0}\,T2 111.4\\
+second lowest $\gamma$ & \hkl{2\,0\,$\bar{1}$} 89.9 & \hkl{1\,0\,1}\,T0 113.2\\
+easiest $W_\mathrm{cl}$ (\mJ) & \hkl{0\,0\,1} 153 & \hkl{1\,0\,0}\,T2 223\\
+weakest $E_\mathrm{att}$ (\kJ) & \hkl{0\,0\,1} $-25.9$ & \hkl{0\,1\,0}\,T2 $-18.0$\\
+largest Wulff face & \hkl{0\,0\,1} 33\% & \hkl{1\,0\,1} 33\%\\
+largest growth face & \hkl{0\,0\,1} 48\% & \hkl{0\,1\,0} 43\%\\
+pull-off, faces (\kJ) & 109--177 & 80--125\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Surfaces, cleavage and removal}
+Slab-size tests (Fig.~\ref{fig:surf}b) show no dependence on vacuum (10--30\,\AA), $<1$\,\mJ{} on lateral size
+($1\times1$ to $2\times2$, rattled), 2--4\,\mJ{} excess below $\sim$20\,\AA, and $\le$2.5\,\mJ{} drift from 20 to
+50\,\AA; the fit and 20\,\AA{} values agree to 1.3\,\mJ{}. Faces closer than about 3\,\mJ{} are therefore not ordered
+reliably. BFDH alone is misleading: maleic anhydride \hkl{1\,0\,0}, eighth by BFDH because its 2$_1$ axis halves the
+layer spacing, has the lowest $\gamma$, and anthracene \hkl{2\,0\,$\bar{1}$} (fifth) the second lowest
+(Fig.~\ref{fig:surf}a). Relaxation barely changes anthracene's surfaces ($\le$3\,\mJ), but lowers maleic anhydride's by
+8--35\,\mJ{} in $2\gamma$ and reorders them. Anthracene \hkl{0\,0\,1} is both the easiest cleavage plane and the
+slowest-growing face, consistent with the known plate habit and flaky cleavage. Removal energies (Fig.~\ref{fig:surf}c)
+fall between $|\Elatt|$ (kink) and $2|\Elatt|$ (bulk) as expected; a molecule on the dense anthracene \hkl{0\,0\,1}
+terrace costs 177\,\kJ{} ($1.66|\Elatt|$), while maleic anhydride sites span 80--125\,\kJ{}.
+
+\subsection{Elastic constants}
+Checks exclude numerical causes for UMA-omc's tensor: stresses equal $-\partial E/\partial\varepsilon$, energy
+curvature matches the stress slope, $\pm$0.25\% and $\pm$1\% steps agree, rattled restarts and a $2\times$ supercell
+reproduce it, and the neighbour cap is never reached (Fig.~\ref{fig:elastic}, Table~\ref{tab:elastic}). Anthracene $C_{11}$ is 46.7\,GPa against about 8.9\,GPa measured at
+room temperature, and the off-diagonal terms are nearly as large as the diagonal ones (Poisson ratio 0.46).
+The local bulk modulus is 115\,GPa on compression but 5.6\,GPa on expansion, the same softness that makes the loose
+relaxation drift (Section~3.1). UMA-omol and MACE-OMOL give smoother, nearly symmetric responses and $C_{ii}$ within
+about a factor of two of experiment, but contract both cells by 9--11\% because they lack crystal training data.
+Temperature (0\,K vs.\ room temperature) cannot explain a five-fold excess.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Hill-averaged moduli (GPa), Poisson ratio and cell volume relative to the CIF for the three models.}
+\label{tab:elastic}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+ & model & $K$ & $G$ & $E$ & $\nu$ & $\Delta V$\\
+\midrule
+anthracene & UMA-omc & 45.4 & 3.5 & 10.2 & 0.46 & $-3.9$\%\\
+ & UMA-omol & 15.1 & 7.2 & 18.5 & 0.30 & $-11.1$\%\\
+ & MACE-OMOL & 14.2 & 6.5 & 17.0 & 0.30 & $-9.9$\%\\
+\addlinespace[2pt]
+maleic anh. & UMA-omc & 17.4 & 3.1 & 8.8 & 0.42 & $-1.2$\%\\
+ & UMA-omol & 13.3 & 4.3 & 11.6 & 0.36 & $-9.6$\%\\
+ & MACE-OMOL & 15.4 & 5.0 & 13.5 & 0.35 & $-9.3$\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Interface selection}
+Pairing the three easiest cleavage planes of each crystal gives nine face pairs (Fig.~\ref{fig:iface}a). The
+least-strained coincident cell of a pair generally crosses the reacting groups: for the recommended pair it reaches
+0.62\% strain but lines up none of 24 anthracene sites. Choosing the cell by Diels--Alder alignment instead raises the
+strain modestly: anthracene \hkl{1\,1\,0}\,$|$\,maleic anhydride \hkl{1\,0\,0}\,T2 at 1\,452\,\AA$^2$, 1.17\%, B rotated
+111$^\circ$, lines up 13 of 28 sites at its best registry (5\,280 atoms with 18--21\,\AA{} slabs, Fig.~\ref{fig:struct}d).
+\hkl{0\,0\,1}\,$|$\,\hkl{1\,0\,0}\,T2 lines up 24 of 56 at similar strain, but its anthracene rings lie 4.4\,\AA{} below
+the contact plane.
+
+\subsection{How the mismatch strain and disorder affect pull-off}
+Held at the recommended pair's strain (principal strains 0.26 and 0.46\% when it is all on anthracene), the anthracene
+\hkl{1\,1\,0} pull-off energy rises by at most 0.9\,\kJ{} (0.6\%), and maleic anhydride \hkl{1\,0\,0}\,T2 is unchanged
+within 0.2\,\kJ{} (Fig.~\ref{fig:iface}b). Sharing the strain roughly halves the shift. The high-strain pair
+(\hkl{2\,0\,$\bar{1}$}, up to 1.7\%) lowers it by at most 1.4\,\kJ{}.
+Under biaxial strain anthracene is asymmetric: the energy rises by 2--3\,\kJ{} at $+2$\% but falls by
+4--6\,\kJ{} at $-2$\% (vertical: 11--12\,\kJ), the stiffer direction of the bulk response above; maleic anhydride
+moves by less than 2\,\kJ{} either way. The loads needed to hold the recommended strain are only 0.1--0.15\,N\,m$^{-1}$ ($<$0.1\,GPa averaged over
+the slab), against a compressive surface stress of $-0.46$/$-0.31$\,N\,m$^{-1}$ that the anthracene \hkl{1\,1\,0} face
+carries at the bulk lattice.
+
+Disorder matters far more than strain (Fig.~\ref{fig:iface}c). Relaxed pull-off energies from amorphous blobs average
+$72.9\pm21.5$\,\kJ{} for anthracene ($n=32$) and $65.3\pm15.9$\,\kJ{} for maleic anhydride ($n=45$), and $86.9\pm12.6$\,\kJ{}
+from amorphous maleic anhydride slabs ($n=24$), against 109--177 and 80--125\,\kJ{} on crystal faces. Slabs hold
+molecules more firmly than blobs: $110.9\pm12.0$\,\kJ{} for anthracene ($n=12$), and $111.9\pm21.1$
+($n=5$) and $71.3\pm10.0$\,\kJ{} ($n=12$) for anthracene and maleic anhydride in the mixed slab. Reinsertion
+showed that 98 of 164 hole relaxations rearranged the glass into a lower basin (by up to 102\,\kJ), which
+would otherwise understate those energies.
+
+\section{Discussion and limitations}
+The construction choices are benign: surfaces converge at 20\,\AA, and the recommended pair's mismatch strain perturbs
+pull-off energies by less than the scatter between sites. The caveats are mainly physical. (i) All quantities are static
+0\,K energies; no thermal expansion, zero-point or vibrational free energy is included. (ii) UMA-omc's anthracene
+elastic tensor is too stiff and strongly asymmetric; FEM models should not use it without scaling, and the
+molecular-data models trade better stiffness for $\sim$10\% too dense cells. (iii) Directly computed in-plane slab
+stiffnesses require tight relaxations: steps relaxed to 0.005\,eV\,\AA$^{-1}$ overestimated them 1.2--2.2-fold; at
+$5\times10^{-4}$ they match the directly measured holding loads to a few per cent, and anthracene slabs come out
+25--30\% softer in plane than the bulk tensor predicts. (iv) Pull-off shifts need tight relaxation too: at 0.02\,eV\,\AA$^{-1}$ the
+same strained slabs gave spurious shifts of up to 8\,\kJ{}. The crystal-face values in Fig.~\ref{fig:surf}c still use that
+tolerance and the looser cell; for the three faces recomputed here they are within about 3\,\kJ{} of the tight
+values. Anthracene amorphous-slab means rest on 5--12 sites. (v) The Diels--Alder alignment is a
+geometric screen; it involves no reaction energetics.
+
+\paragraph{Code and data.} \texttt{MartiniFuncs.crystals}, \texttt{examples/}; data and figure scripts in \texttt{reports/}.
+
+\scriptsize
+\begin{thebibliography}{99}\setlength{\itemsep}{-2pt}\setlength{\parsep}{0pt}
+\bibitem{ase} A.\,H. Larsen \emph{et al.}, J.\ Phys.: Condens.\ Matter \textbf{29}, 273002 (2017).
+\bibitem{spglib} A. Togo and I. Tanaka, arXiv:1808.01590 (2018).
+\bibitem{pymatgen} S.\,P. Ong \emph{et al.}, Comput.\ Mater.\ Sci.\ \textbf{68}, 314 (2013).
+\bibitem{bfdh} J.\,D.\,H. Donnay and D. Harker, Am.\ Mineral.\ \textbf{22}, 446 (1937).
+\bibitem{uma} B.\,M. Wood \emph{et al.}, arXiv:2506.23971 (2025).
+\bibitem{hartman} P. Hartman and W.\,G. Perdok, Acta Cryst.\ \textbf{8}, 49 (1955).
+\bibitem{dejong} M. de Jong \emph{et al.}, Sci.\ Data \textbf{2}, 150009 (2015).
+\bibitem{hill} R. Hill, Proc.\ Phys.\ Soc.\ A \textbf{65}, 349 (1952).
+\bibitem{mace} I. Batatia \emph{et al.}, Adv.\ Neural Inf.\ Process.\ Syst.\ \textbf{35} (2022).
+\bibitem{omol25} D.\,S. Levine \emph{et al.}, arXiv:2505.08762 (2025).
+\bibitem{zsl} A. Zur and T.\,C. McGill, J.\ Appl.\ Phys.\ \textbf{55}, 378 (1984).
+\end{thebibliography}
+\end{document}

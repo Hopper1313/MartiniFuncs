@@ -329,6 +329,54 @@ a.def { color: var(--accent); text-decoration: none; border-bottom: 1px dotted v
         </div>
       </div>
     </div>
+  <!-- STRAINED-PULLOFF:start -->
+    <div class="panel" id="sp-panel" style="margin-top:16px">
+      <div><h3>Pull-off under the interface's strain <span id="sp-tag" style="font-family:var(--font-mono);font-size:12px;color:var(--warn)"></span></h3>
+        <p class="note">Building an interface stretches or compresses each slab in plane to make the two lattices fit (the mismatch strain in section 6). To see how much that artificial strain alone changes what we measure, the same surface molecules were pulled off a single slab held at that strain (strained_slab_properties.py, UMA-omc). Shift = strained − unstrained for the same site, so it is the error the strain would add to a pull-off energy measured at the interface. <i>Shared</i> splits the mismatch between the two crystals; <i>all on this side</i> is the worst case. Principal strains are the largest and smallest in-plane stretch.</p></div>
+      <div class="legend"><span><i style="background:var(--ant)"></i>anthracene, adiabatic</span><span><i style="background:var(--mal)"></i>maleic anhydride, adiabatic</span><span><i style="background:transparent;border:1px solid var(--muted)"></i>vertical (nothing relaxes)</span></div>
+      <svg id="sp-chart" width="100%" style="display:block" role="img" aria-label="Change in pull-off energy for each strained slab and site"></svg>
+      <div class="table-wrap"><table id="sp-table"></table></div>
+      <p class="note" id="sp-note"></p>
+    </div>
+    <script type="application/json" id="sp-data">{"rows": [{"code": "ANTCEN", "face": "(1 1 0)", "state": "Recommended pair, shared", "principal": [0.13, 0.23], "ad": [142.6, 144.6], "vert": [144.0, 145.6], "fmax": 0.005, "ad0": [142.1, 144.3], "vert0": [143.9, 145.5], "dad": [0.5, 0.3], "dvert": [0.1, 0.1]}, {"code": "ANTCEN", "face": "(1 1 0)", "state": "Recommended pair, all on this side", "principal": [0.26, 0.46], "ad": [143.0, 144.9], "vert": [144.3, 145.7], "fmax": 0.005, "ad0": [142.1, 144.3], "vert0": [143.9, 145.5], "dad": [0.9, 0.6], "dvert": [0.4, 0.2]}, {"code": "ANTCEN", "face": "(1 1 0)", "state": "+2 % biaxial", "principal": [2.0, 2.0], "ad": [145.1, 146.4], "vert": [146.1, 146.8], "fmax": 0.005, "ad0": [142.1, 144.3], "vert0": [143.9, 145.5], "dad": [3.0, 2.1], "dvert": [2.2, 1.3]}, {"code": "ANTCEN", "face": "(1 1 0)", "state": "−2 % biaxial", "principal": [-2.0, -2.0], "ad": [136.3, 140.3], "vert": [131.5, 134.9], "fmax": 0.005, "ad0": [142.1, 144.3], "vert0": [143.9, 145.5], "dad": [-5.8, -4.0], "dvert": [-12.4, -10.6]}, {"code": "ANTCEN", "face": "(2 0 −1)", "state": "High-strain pair, shared", "principal": [-0.86, 0.12], "ad": [142.8, 143.2], "vert": [143.0, 143.0], "fmax": 0.005, "ad0": [143.5, 143.5], "vert0": [143.4, 143.4], "dad": [-0.7, -0.3], "dvert": [-0.4, -0.4]}, {"code": "ANTCEN", "face": "(2 0 −1)", "state": "High-strain pair, all on this side", "principal": [-1.71, 0.24], "ad": [142.1, 143.0], "vert": [142.3, 142.4], "fmax": 0.005, "ad0": [143.5, 143.5], "vert0": [143.4, 143.4], "dad": [-1.4, -0.5], "dvert": [-1.1, -1.0]}, {"code": "MLEICA", "face": "(1 0 0) T2", "state": "Recommended pair, shared", "principal": [-0.23, -0.13], "ad": [98.9, 112.3], "vert": [101.2, 118.4], "fmax": 0.005, "ad0": [99.0, 112.3], "vert0": [101.3, 118.5], "dad": [-0.1, 0.0], "dvert": [-0.1, -0.1]}, {"code": "MLEICA", "face": "(1 0 0) T2", "state": "Recommended pair, all on this side", "principal": [-0.46, -0.26], "ad": [98.8, 112.2], "vert": [101.1, 118.2], "fmax": 0.005, "ad0": [99.0, 112.3], "vert0": [101.3, 118.5], "dad": [-0.2, -0.1], "dvert": [-0.2, -0.3]}, {"code": "MLEICA", "face": "(1 0 0) T2", "state": "High-strain pair, shared", "principal": [-0.12, 0.86], "ad": [99.4, 112.1], "vert": [101.4, 118.6], "fmax": 0.005, "ad0": [99.0, 112.3], "vert0": [101.3, 118.5], "dad": [0.4, -0.2], "dvert": [0.1, 0.1]}, {"code": "MLEICA", "face": "(1 0 0) T2", "state": "High-strain pair, all on this side", "principal": [-0.24, 1.74], "ad": [99.4, 111.4], "vert": [101.3, 118.6], "fmax": 0.005, "ad0": [99.0, 112.3], "vert0": [101.3, 118.5], "dad": [0.4, -0.9], "dvert": [0.0, 0.1]}, {"code": "MLEICA", "face": "(1 0 0) T2", "state": "+2 % biaxial", "principal": [2.0, 2.0], "ad": [98.6, 111.9], "vert": [101.0, 119.1], "fmax": 0.005, "ad0": [99.0, 112.3], "vert0": [101.3, 118.5], "dad": [-0.4, -0.4], "dvert": [-0.3, 0.6]}, {"code": "MLEICA", "face": "(1 0 0) T2", "state": "−2 % biaxial", "principal": [-2.0, -2.0], "ad": [97.1, 110.8], "vert": [99.2, 115.6], "fmax": 0.005, "ad0": [99.0, 112.3], "vert0": [101.3, 118.5], "dad": [-1.9, -1.5], "dvert": [-2.1, -2.9]}], "tag": "", "note": "Each slab has two distinct exposed sites; both are shown (\" / \" in the table, two dots per row). Slabs relaxed to 0.0005 eV/Å and removals to 0.005 eV/Å, the same removal tolerance as the amorphous pull-off runs. At the strains of a real interface the shift is at most 1.4 kJ/mol, and under 1 kJ/mol for the recommended pair. Only ±2 % biaxial strain on anthracene moves it further: +2 to +3 when stretched, −4 to −6 when compressed. These values replace a preliminary set relaxed to 0.02 eV/Å, whose larger shifts (up to −8 kJ/mol on anthracene (2 0 −1)) came from incomplete relaxation."}</script>
+    <script>
+    (function () {
+      const D = JSON.parse(document.getElementById("sp-data").textContent);
+      const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+      const sg = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(1);
+      const NAME = { ANTCEN: "Anthracene", MLEICA: "Maleic anhydride" };
+      function render() {
+        const rows = D.rows, col = c => css(c === "ANTCEN" ? "--ant" : "--mal");
+        document.getElementById("sp-tag").textContent = D.tag ? "· " + D.tag : "";
+        const W = 640, left = 250, right = 20, rh = 22, top = 22, H = top + rows.length * rh + 26;
+        const svg = document.getElementById("sp-chart"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        const all = rows.flatMap(r => [...r.dad, ...r.dvert]), m = Math.max(4, ...all.map(Math.abs)) * 1.1;
+        const X = x => left + (W - left - right) * (x + m) / (2 * m);
+        let g = "";
+        const step = m > 12 ? 5 : 2;
+        for (let t = -Math.floor(m / step) * step; t <= m; t += step)
+          g += `<line x1="${X(t)}" x2="${X(t)}" y1="${top - 6}" y2="${H - 22}" stroke="${css(t === 0 ? "--ink" : "--line")}" ${t === 0 ? 'stroke-opacity="0.6"' : ""}/><text x="${X(t)}" y="${H - 8}" font-size="11" text-anchor="middle" fill="${css("--muted")}">${sg(t).replace("+0.0", "0").replace(/\.0$/, "")}</text>`;
+        g += `<text x="${(left + W - right) / 2}" y="${top - 10}" font-size="11" text-anchor="middle" fill="${css("--muted")}">shift in pull-off energy, kJ/mol (strained − unstrained)</text>`;
+        let prev = "";
+        rows.forEach((r, i) => {
+          const y = top + i * rh + rh / 2, key = r.code + r.face;
+          if (key !== prev) { if (i) g += `<line x1="0" x2="${W}" y1="${y - rh / 2}" y2="${y - rh / 2}" stroke="${css("--line")}"/>`; prev = key; }
+          g += `<text x="0" y="${y + 4}" font-size="11.5" fill="${css("--ink")}">${NAME[r.code].split(" ")[0]} ${r.face} · ${r.state.replace("Recommended pair", "Rec.").replace("High-strain pair", "High-str.").replace("all on this side", "all here")}</text>`;
+          r.dvert.forEach((d, k) => g += `<circle cx="${X(d)}" cy="${y}" r="4.5" fill="none" stroke="${css("--muted")}" stroke-width="1.5"><title>site ${k + 1}, vertical: ${r.vert0[k]} → ${r.vert[k]} kJ/mol (${sg(d)})</title></circle>`);
+          r.dad.forEach((d, k) => g += `<circle cx="${X(d)}" cy="${y}" r="5" fill="${col(r.code)}" stroke="${css("--panel")}" stroke-width="2"><title>site ${k + 1}, adiabatic: ${r.ad0[k]} → ${r.ad[k]} kJ/mol (${sg(d)})</title></circle>`);
+        });
+        svg.innerHTML = g;
+        let h = `<thead><tr><th>Slab</th><th>Strain state</th><th class="num">Principal strains %</th><th class="num">Pull-off, adiabatic (kJ/mol)</th><th class="num">Shift</th><th class="num">Vertical shift</th><th class="num">Relaxed to</th></tr></thead><tbody>`;
+        for (const r of rows) h += `<tr><td>${NAME[r.code]} ${r.face}</td><td>${r.state}</td><td class="num">${r.principal.map(x => sg(x).replace(/^\+/, "+")).join(", ")}</td><td class="num">${r.ad0.map(x => x.toFixed(1)).join(" / ")} → ${r.ad.map(x => x.toFixed(1)).join(" / ")}</td><td class="num">${r.dad.map(sg).join(" / ")}</td><td class="num">${r.dvert.map(sg).join(" / ")}</td><td class="num">${r.fmax} eV/Å</td></tr>`;
+        document.getElementById("sp-table").innerHTML = h + "</tbody>";
+        document.getElementById("sp-note").innerHTML = D.note;
+      }
+      render();
+      matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+      new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    })();
+    </script>
+<!-- STRAINED-PULLOFF:end -->
   </section>
 
   <!-- 4 -->
