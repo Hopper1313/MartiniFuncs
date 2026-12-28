@@ -332,11 +332,12 @@ def fig_strain_pull():
         print(f"  {r['code']} {r['face']:12s} {r['state']:36s} principal {r['principal']}  d_ad {r['dad']}  d_vert {r['dvert']}",
               flush=True)
     n = len(rows)
+    assert max(abs(d) for r in rows for d in r["dad"] + r["dvert"]) <= 1.5   # the band label says so
     y = np.arange(n)[::-1].astype(float)
     y[:4] += 0.6                                              # gap between the species blocks
     fig, ax = plt.subplots(figsize=(16, 8.6))
     fig.subplots_adjust(left=0.36, right=0.98)
-    ax.axvspan(-3, 3, color="#efefef", zorder=0, lw=0)
+    ax.axvspan(-1.5, 1.5, color="#efefef", zorder=0, lw=0)
     ax.axvline(0, color=INK, lw=1.5, zorder=1)
     for yy, r in zip(y, rows):
         c = SPC[r["code"]]
@@ -351,10 +352,10 @@ def fig_strain_pull():
     ax.set_yticks(y); ax.set_yticklabels(lbl, fontsize=13, color=INK)
     ax.tick_params(axis="y", length=0)
     ax.grid(axis="y", visible=False)
-    ax.set_xlim(-9.5, 4.5); ax.set_ylim(-0.7, y.max() + 1.2)
+    ax.set_xlim(-5, 3); ax.set_ylim(-0.7, y.max() + 1.2)
     ax.set_xlabel("pull-off energy shift, strained − unstrained (kJ/mol)")
     ax.set_title("Does the interface strain change a pull-off energy?")
-    ax.text(-1.5, y.max() + 0.8, "±3 kJ/mol\nrelaxation tolerance", ha="center", va="center", fontsize=12, color=INK2)
+    ax.text(1.6, y.max() + 0.8, "every shift is\nwithin ±1.5 kJ/mol", ha="left", va="center", fontsize=12, color=INK2)
     # key
     ax.scatter(0.035, 0.07, s=140, color=INK2, edgecolors=SURF, transform=ax.transAxes, clip_on=False)
     ax.text(0.06, 0.07, "adiabatic", transform=ax.transAxes, va="center", fontsize=13, color=INK)
@@ -365,7 +366,7 @@ def fig_strain_pull():
             va="top", fontsize=12, color=INK2)
     footnote(fig, "UMA-omc, single slab held at the interface's in-plane strain (principal strains in brackets); recommended pair = "
              "anthracene (1 1 0) | maleic anhydride (1 0 0) T2;\nhigh-strain pair = anthracene (2 0 −1) | maleic anhydride "
-             "(1 0 0) T2. Preliminary: removal relaxations stopped at 0.02 eV/Å (rerun at 0.005 eV/Å queued),\nso shifts of 1–3 kJ/mol are within the relaxation tolerance.", y=0.0)
+             "(1 0 0) T2. Unstrained pull-off energies: 142–144 (anthracene) and 99–112 kJ/mol\n(maleic anhydride). Slabs relaxed to 0.0005 eV/Å, removals to 0.005 eV/Å.", y=0.0)
     save(fig, "22_interface_strain_on_pull_off")
 
 

@@ -70,12 +70,11 @@ def production_rows():
 
 ROWS = production_rows()
 PROD = {t: r for t, r in D.items() if r["series"] == "production"}
-GROUPS = [   # (label, species, geometry, mixed)
-    ("anthracene\nblob", "anthracene", "blob", False),
-    ("anthracene\nin mixed blob", "anthracene", "blob", True),
-    ("maleic anh.\nblob", "maleic_anhydride", "blob", False),
-    ("maleic anh.\nin mixed blob", "maleic_anhydride", "blob", True),
-    ("maleic anh.\nslab", "maleic_anhydride", "slab", False),
+GROUPS = [   # (label, species, geometry, mixed); figure 9 adds the species name under each block
+    ("blob", "anthracene", "blob", False), ("mixed\nblob", "anthracene", "blob", True),
+    ("slab", "anthracene", "slab", False), ("mixed\nslab", "anthracene", "slab", True),
+    ("blob", "maleic_anhydride", "blob", False), ("mixed\nblob", "maleic_anhydride", "blob", True),
+    ("slab", "maleic_anhydride", "slab", False), ("mixed\nslab", "maleic_anhydride", "slab", True),
 ]
 
 
@@ -114,7 +113,7 @@ def report_stats():
     for lab, sp, g, mx in GROUPS:
         v = np.array([r["adiabatic_reinserted_kJ_mol"] for r in sel(sp, g, mx, "corrected")])
         runs = len({r["tag"] for r in sel(sp, g, mx)})
-        print(f"  {lab.replace(chr(10), ' '):32s} runs {runs}  n {len(v):3d}  mean {v.mean():6.1f}  sd {v.std():5.1f} "
+        print(f"  {sp + ' ' + lab.replace(chr(10), ' '):32s} runs {runs}  n {len(v):3d}  mean {v.mean():6.1f}  sd {v.std():5.1f} "
               f"(sample sd {v.std(ddof=1):5.1f})  range {v.min():.1f}-{v.max():.1f}  collapsed {len(sel(sp, g, mx, 'collapsed'))}")
     b = np.array([r["basin_shift_kJ_mol"] for r in ROWS if r["status"] == "corrected"])
     print(f"basin shift: n {len(b)}, below -0.5: {(b < -0.5).sum()}, most negative {b.min():.1f}, max {b.max():.1f}")
@@ -126,18 +125,18 @@ def report_stats():
 
 # ---------------------------------------------------------------- 9. glass vs crystal
 def fig_glass_vs_crystal():
-    fig = plt.figure(figsize=(17, 7.6))
-    gs = fig.add_gridspec(2, 2, width_ratios=[2.45, 1], height_ratios=[1, 1], wspace=0.06, hspace=0.12)
+    fig = plt.figure(figsize=(21, 7.8))
+    gs = fig.add_gridspec(2, 2, width_ratios=[3.7, 1], height_ratios=[1, 1], wspace=0.05, hspace=0.24)
     ax = fig.add_subplot(gs[:, 0])
 
     # x positions: anthracene groups, crystal ticks, gap, maleic anhydride groups, crystal ticks
-    xs = [0, 1, 3.2, 4.2, 5.2]
-    xc = {"anthracene": 1.95, "maleic_anhydride": 6.15}
+    xs = [0, 1, 2, 3, 5.4, 6.4, 7.4, 8.4]
+    xc = {"anthracene": 3.95, "maleic_anhydride": 9.35}
     rng = np.random.default_rng(3)
     for (lab, sp, g, mx), x in zip(GROUPS, xs):
         v = np.array([r["adiabatic_reinserted_kJ_mol"] for r in sel(sp, g, mx, "corrected")])
-        vp = ax.violinplot(v, [x], widths=0.78, showextrema=False, bw_method=0.35)
-        for b in vp["bodies"]:
+        vp = ax.violinplot(v, [x], widths=0.78, showextrema=False, bw_method=0.35) if len(v) >= 10 else {"bodies": []}
+        for b in vp["bodies"]:                                # no outline for a handful of points
             b.set_facecolor(SPC[sp]); b.set_edgecolor("none"); b.set_alpha(0.22 if mx else 0.32)
         ax.scatter(x + rng.uniform(-0.16, 0.16, len(v)), v, s=46, color=SPC[sp], edgecolors=SURF, linewidths=0.9,
                    zorder=3, marker="D" if mx else "o")
@@ -145,7 +144,7 @@ def fig_glass_vs_crystal():
         ax.text(x, 203, f"n = {len(v)}\n{v.mean():.0f} ± {v.std():.0f}", ha="center", va="top", fontsize=13, color=INK,
                 linespacing=1.25)
     # crystal references: dashed |E_latt| across the species' block, ticks for each crystal-face removal site
-    for sp, (x0, x1) in {"anthracene": (-0.5, 2.3), "maleic_anhydride": (2.3, 6.5)}.items():
+    for sp, (x0, x1) in {"anthracene": (-0.5, 4.35), "maleic_anhydride": (4.5, 9.75)}.items():
         ax.plot([x0, x1], [LATT[sp]] * 2, ls=(0, (5, 4)), color=SPC[sp], lw=2, zorder=2)
         for e in sorted({round(s[2], 1) for s in FACES[sp]}):
             ax.plot([xc[sp] - 0.2, xc[sp] + 0.2], [e, e], color=INK, lw=2, zorder=3, solid_capstyle="butt")
@@ -153,13 +152,16 @@ def fig_glass_vs_crystal():
         ax.text(xc[sp], 203, f"{len(a)} sites\n{min(a):.0f}–{max(a):.0f}", ha="center", va="top", fontsize=13,
                 color=INK2, linespacing=1.25)
     ax.text(-0.45, LATT["anthracene"] + 2.5, f"|E$_{{latt}}$| {LATT['anthracene']:.0f}", fontsize=13, color=INK, va="bottom")
-    ax.text(2.52, LATT["maleic_anhydride"] + 2.5, f"|E$_{{latt}}$|\n{LATT['maleic_anhydride']:.0f}", fontsize=13, color=INK,
+    ax.text(4.72, LATT["maleic_anhydride"] + 2.5, f"|E$_{{latt}}$|\n{LATT['maleic_anhydride']:.0f}", fontsize=13, color=INK,
             va="bottom", ha="center", linespacing=1.1)
     ax.set_xticks(xs + [xc["anthracene"], xc["maleic_anhydride"]])
     ax.set_xticklabels([g[0] for g in GROUPS] + ["crystal\nfaces", "crystal\nfaces"], fontsize=13.5, color=INK)
     ax.tick_params(axis="x", length=0)
     ax.grid(axis="x", visible=False)
-    ax.set_xlim(-0.55, 6.55); ax.set_ylim(0, 205)
+    ax.set_xlim(-0.55, 9.8); ax.set_ylim(0, 205)
+    for sp, x in {"anthracene": 1.975, "maleic_anhydride": 7.375}.items():
+        ax.text(x, -0.11, SPN[sp], transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=15,
+                fontweight="bold", color=INK)
     ax.set_ylabel("relaxed pull-off energy (kJ/mol)")
     ax.set_title("A glass holds a molecule more weakly than a crystal face")
 
@@ -173,17 +175,18 @@ def fig_glass_vs_crystal():
     slab = to_atoms(PROD["production: slab_mal48_s0"]["stages"]["slab"])
     draw_structure(axs, slab, rotation="-90x", cell=True)
     axs.set_axis_off()
-    axs.set_title("maleic anhydride slab, 48 molecules (side)", fontsize=14, fontweight="normal", loc="center", pad=4)
+    axs.set_title("maleic anhydride slab, 48\nmolecules (side view)", fontsize=14, fontweight="normal", loc="center", pad=4)
 
     ncol = sum(r["status"] == "collapsed" for r in ROWS)
     nblob = {len({t for t, r in PROD.items() if r["geometry"] == "blob" and (r["ant"], r["mal"]) == c})
              for c in {(r["ant"], r["mal"]) for r in PROD.values() if r["geometry"] == "blob"}}
-    nslab = sum(r["geometry"] == "slab" for r in PROD.values())
-    fig.text(0.125, -0.02,
-             f"UMA-omc. Production runs: {max(nblob)} seeds per blob composition, {nslab} slab seeds; anthracene and mixed slabs "
-             f"still running. {ncol} collapsed sites excluded (no relaxed value).\n"
+    nslab = {len({t for t, r in PROD.items() if r["geometry"] == "slab" and (r["ant"], r["mal"]) == c})
+             for c in {(r["ant"], r["mal"]) for r in PROD.values() if r["geometry"] == "slab"}}
+    fig.text(0.125, -0.05,
+             f"UMA-omc. Production runs: {max(nblob)} seeds per blob composition, {max(nslab)} per slab composition; mixed = "
+             f"1 anthracene : 2 maleic anhydride (diamonds). {ncol} collapsed sites excluded (no relaxed value).\n"
              f"Dashed: crystal |E$_{{latt}}$|. Black ticks: adiabatic single-molecule removal from crystal faces. Bar: mean; "
-             f"numbers: mean ± sd (kJ/mol). Diamonds: molecule in the mixed blob.",
+             f"numbers: mean ± sd (kJ/mol).",
              fontsize=12, color=INK2, va="top")
     save(fig, "9_glass_vs_crystal_pull_off")
 
@@ -200,11 +203,11 @@ def fig_glass_rearranges():
                    edgecolors=SURF, linewidths=1, zorder=3, alpha=0.85)
         ax.scatter([100 * r["exposure"] for r in bad], [r["vertical_kJ_mol"] for r in bad], s=80, color=SPC[sp],
                    marker="x", linewidths=2.4, zorder=4)
-    ax.text(12, 172, "anthracene", color=INK, fontsize=15, fontweight="bold")
-    ax.text(50, 102, "maleic anhydride", color=INK, fontsize=15, fontweight="bold")
-    ax.scatter([], [], s=60, color=INK2, edgecolors=SURF, label="relaxed value corrected")
-    ax.scatter([], [], s=80, color=INK2, marker="x", linewidths=2.4, label="hole collapsed")
-    ax.legend(loc="lower left", frameon=False, fontsize=13, handletextpad=0.3, borderaxespad=0.2)
+    dot = plt.Line2D([], [], ls="none", marker="o", ms=8, color=INK2)
+    cross = plt.Line2D([], [], ls="none", marker="x", ms=9, mew=2.4, color=INK2)
+    ax.legend([plt.Rectangle((0, 0), 1, 1, color=c) for c in SPC.values()] + [dot, cross],
+              ["anthracene", "maleic anhydride", "relaxed value corrected", "hole collapsed"], loc="upper right",
+              frameon=False, fontsize=13, handlelength=1.0, borderaxespad=0.1)
     ax.set_xlabel("exposure (% of isolated molecule's surface)")
     ax.set_ylabel("vertical pull-off energy (kJ/mol)")
     ax.set_xlim(0, None); ax.set_ylim(0, 195)
@@ -253,7 +256,7 @@ def fig_glass_rearranges():
 
     ncol = sum(r["status"] == "collapsed" for r in ROWS)
     fig.text(0.125, -0.06,
-             f"UMA-omc, production blobs and slabs, {len(ROWS)} sites ({ncol} collapsed). Basin shift: intact energy after "
+             f"UMA-omc, production blobs and slabs, {len(ROWS)} sites ({ncol} collapsed). Basin shift: intact energy after\n"
              f"putting the molecule back into the relaxed hole, minus the original; negative = the glass found a lower packing.",
              fontsize=12, color=INK2, va="top")
     save(fig, "10_glass_rearranges")
