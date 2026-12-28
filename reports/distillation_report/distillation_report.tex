@@ -1,0 +1,148 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[margin=0.5in,top=0.45in,bottom=0.5in,columnsep=0.22in]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\linespread{0.97}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{stfloats}
+\usepackage[font=footnotesize,labelfont=bf,labelsep=period,skip=3pt]{caption}
+\usepackage[compact]{titlesec}
+\usepackage[hidelinks]{hyperref}
+\titleformat{\section}{\normalsize\bfseries}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\small\bfseries\itshape}{}{0em}{}[]
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\titlespacing*{\subsection}{0pt}{3pt}{1pt}
+\setlength{\parskip}{0pt}
+\setlength{\textfloatsep}{8pt plus 2pt}
+\setlength{\dbltextfloatsep}{8pt plus 2pt}
+\setlength{\floatsep}{6pt}
+\newcommand{\sone}{System~1}
+\newcommand{\stwo}{System~2}
+\newcommand{\pers}{\,s$^{-1}$}
+
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\Large\bfseries Distilling a universal ML potential into fast single-GPU students\\[2pt]
+for reactive organic mixtures under pressure and shear}\\[5pt]
+{\small MartiniFuncs project \,·\, status report, 28 December 2026 \,·\, Vision cluster (NVIDIA H200)}
+\end{center}
+\vspace{-2pt}
+\begin{quote}\small
+\textbf{Summary.} UMA-S-1.2.1 is our reference potential for two Diels--Alder mixtures in condensed phase, but at the
+0.5\,fs step we need it is slow: at most 2.2\,ns/day for a 1,360-atom box, and adding nodes does not help. We distilled
+UMA into PaiNN students (FeNNol) that run inside LAMMPS on one GPU at 7.2\,ns/day, $6.8\times$ UMA on the same GPU and
+$3.2\times$ UMA's best 8-GPU run, with linear cost up to 87,040 atoms. On independent UMA trajectories the students
+reproduce forces to 13--16\,meV/\AA{} and density to $\le$0.1\%. Two further findings shaped the training data. Stress has
+to be weighted explicitly, or a $+$120\,bar pressure bias appears. Students trained only on reactants fail badly once
+products form, and adduct boxes fix that. Shear flow stress is the hardest property: our best \sone{} student is still
+11\% low ($1.9\sigma$), while \stwo{} agrees within UMA's uncertainty.
+\end{quote}
+\vspace{2pt}
+\begin{minipage}{\textwidth}
+\centering
+\includegraphics[width=\textwidth]{fig1_speed.pdf}
+\captionof{figure}{\textbf{Speed.} (a) UMA strong scaling for \sone{} replicas (fairchem 2.26); shading marks
+multi-node runs. (b) Throughput vs.\ size: student on one H200 (both systems) against UMA on 1 GPU and at UMA's best GPU
+count (8--32). (c) Student cost per atom-step levels off at $\approx$2.7\,\textmu s above $\sim$12k atoms; UMA on one GPU
+costs $\sim$25--30\,\textmu s.}
+\label{fig:speed}
+\end{minipage}
+\vspace{8pt}
+}]
+
+\section{Motivation and systems}
+We study Diels--Alder chemistry in dense, sheared organic mixtures. \sone{} is 40 cyclopentadiene + 40
+N-(\textit{p}-tolyl)maleimide (1,360 atoms, 300\,K, 10\,kbar). \stwo{} is 40 anthracene + 40 maleic anhydride (1,320
+atoms, 400\,K, 25\,kbar). Both run NPT, and under simple shear (\texttt{fix deform}, NPT on $x,y,z$), with a 0.5\,fs step
+that we never increase. The teacher, UMA-S-1.2.1 (task \texttt{omol}), runs in LAMMPS through a \texttt{fix external}
+callback. We need $\sim$20\,ns per trajectory before branching into independent copies, which is about 9 days of 8-GPU
+time per run with UMA.
+
+UMA does not scale to small boxes (Fig.~\ref{fig:speed}a): every message-passing layer, forward and backward, ends in a cross-GPU exchange whose fixed cost dominates below $\sim$4,000 atoms. 1,360 atoms peaks at 51.5 steps/s on one 8-GPU node and slows on 2--4 nodes, whereas 36,720 atoms gains $2\times$ from 8 to 32 GPUs. fairchem 2.26 adds 20--27\% at $\ge$4,080 atoms; its single-GPU ``Nitro'' kernels add 19\% at 1,360 atoms but run out of memory at 10,880.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_accuracy.pdf}
+\caption{\textbf{Accuracy against UMA on data never used in training.} (a,b) Forces (2,500 sampled components) and
+pressures on independent 1\,ns UMA runs. (c) $P_{xy}$ on the held-out last 10\,ps of UMA's $10^{10}$\pers{} shear run.
+Panels a--c use the exp02-recipe student of each system; numbers are \sone{} $|$ \stwo. (d) NPT density from the
+students' own LAMMPS runs vs.\ UMA, for reactant boxes and for 25\%/100\% adduct boxes (\sone{} exp02 was not run on
+adduct boxes).}
+\label{fig:acc}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_products_shear.pdf}
+\caption{\textbf{Products and shear.} (a) Flow stress at $10^9$\pers{} (strain $\ge0.2$): small symbols are
+replicas, large symbols mean $\pm$ SEM, labels give the offset from UMA. (b) Force error on held-out NPT frames of
+adduct boxes, for students trained on reactants only and for candidate A; sheared frames are similar. (c) Elastic constants with
+molecules held rigid (centres of mass follow the strain), relative to UMA; filled: \sone, open: \stwo.}
+\label{fig:shear}
+\end{figure*}
+
+\section{Distillation approach}
+We follow the published distillation recipe (ASK-Berkeley \texttt{distillation-electrolytes}): a PaiNN student (128
+features, 3 layers, 5.1\,\AA{} cutoff, ZBL repulsion) in FeNNol/JAX, trained on UMA energies, forces and stresses for MD
+frames plus 0.1\,\AA{} ``rattled'' copies. The teacher data are 105\,ps of UMA NPT at the production condition, short
+NPT runs at lower and higher pressure (5/15 and 15/35\,kbar), and 70\,ps of UMA shear at $10^{10}$\pers{} (60\,ps for
+training, 10\,ps held out).
+
+\subsection{What we changed, and why.}
+\textit{(i) Stress weight.} With the recipe's default the stress loss is normalised by the force RMS and carries only
+$\sim$0.2\% of the loss. Our first \sone{} student (exp01) then ran 0.28\% less dense than UMA because of a $+$124\,bar
+pressure bias. Normalising stress by its own RMS (exp02, a $195\times$ larger weight) removed the bias.
+\textit{(ii) Products and flow (retrain~2).} We added freshly packed boxes at 25\% and 100\% conversion to adduct
+(endo:exo 1:1 for \sone; the \stwo{} adduct has a single form), each compressed and equilibrated with UMA, plus UMA frames from $10^9$\pers{} shear and UMA-relabelled
+frames visited by the student. \sone{} also received $\pm$2\% strained frames. Candidate A keeps the 5.1\,\AA{} cutoff;
+candidate B uses UMA's 6\,\AA.
+
+\subsection{Running the student.}
+The student runs in LAMMPS through \texttt{fennol\_fc.py}, which follows the same \texttt{fix external} contract as UMA.
+Forces from inside LAMMPS match an independent recompute to $3\times10^{-4}$\,eV/\AA{}, and the LAMMPS pressure matches
+the model's to 0.005\,bar. NVE drift is 2.1\,meV/atom/ns, and box flips under shear are handled. FeNNol's default
+neighbour list (all pairs $\times$ 27 images) scales as $O(N^2)$ in memory. We replaced it with a minimum-image list up to
+4,000 atoms and a cell list above that, which gave $+40\%$ speed at 1,360 atoms and linear scaling. Two UMA-driver fixes matter for production: a failed force call (e.g.\ out of GPU memory) now stops the run instead of continuing silently with zero forces, and (\stwo{} pipeline) the external fix is defined before the barostat, which avoids an uninitialised-virial crash at step 0.
+
+\section{Results}
+\subsection{Speed (Fig.~\ref{fig:speed}).}
+The student runs 166.7 steps/s (7.2\,ns/day) for \sone{} and 167.3 for \stwo{} on one H200: $6.8\times$ UMA on one GPU,
+$3.2\times$ UMA's best 8-GPU run, and $2.9\times$ UMA's 2.5\,ns/day production rate for \stwo. A 20\,ns trajectory
+takes $\sim$3 GPU-days instead of $\sim$9 days on 8 GPUs, a $\sim$25-fold saving in GPU time. Above $\sim$12k atoms the
+cost per atom is constant (2.7\,\textmu s/atom/step): 10,880 atoms run at 1.36\,ns/day, and 87,040 atoms (4.2 steps/s)
+fit in one GPU's memory. At 36,720 atoms the student on one GPU reaches 76\% of UMA's throughput on 32 GPUs.
+
+\subsection{Equilibrium accuracy (Fig.~\ref{fig:acc}).}
+We test on independent 1\,ns UMA runs never used in training (frames every 5\,ps).
+Force MAEs are 13.0 and 16.4\,meV/\AA, about 1.4\% of the RMS force. The instantaneous pressure bias is $+15$\,bar
+(\sone, exp02) and $+113$\,bar (\stwo, base; candidate A lowers it to $+52$\,bar). In the student's own LAMMPS NPT runs, the density matches UMA to $-0.05\%$
+(1.3565 vs.\ 1.3572\,g/cm$^3$) and $-0.09\%$ (1.5512 vs.\ 1.5525). Radial distribution functions overlay UMA's. On held-out sheared frames the student's $P_{xy}$ correlates with UMA's at $r=0.9992$ and $0.9994$.
+
+\subsection{Products: reactant-only training is not enough (Figs.~\ref{fig:acc}d, \ref{fig:shear}b).}
+A student trained only on reactant data is badly wrong once adducts appear. On adduct boxes its force errors are
+136--493\,meV/\AA{} (\sone) and 177--644\,meV/\AA{} (\stwo), and its pressure is off by 9--37 and 12--50\,kbar. Density
+hides this (only $+1.1\%$ for \stwo{} at full conversion). With adduct boxes in training, candidate A gets
+12--14 and 15--18\,meV/\AA{}, pressure bias within 64\,bar and densities within 0.15\%. For \stwo, B's forces are 3\%
+better than A's, but its pressure bias is larger on every held-out set (up to $-159$\,bar). Reactive production runs therefore need products in the training set.
+
+\subsection{Shear flow is the hardest property (Fig.~\ref{fig:shear}a,c).}
+For \sone{} the exp02 student's flow stress at $10^9$\pers{} is 27\% below UMA's ($1087\pm100$ vs.\ $1483\pm55$\,bar,
+$-3.5\sigma$), even though its $P_{xy}$ error on any given frame is only 20--50\,bar. Since the stress readout is
+accurate, the gap must come from which configurations the student visits. exp02 also rattles 6\% more in its cage at
+1\,ps (0.652 vs.\ 0.612\,\AA) and, with molecules held rigid, has a 3.4\% softer intermolecular shear modulus $C_{44}$;
+the all-atom constants, dominated by covalent bonds, agree to 0.3\%. These are correlates, not established causes.
+Candidate A narrows the gap to 11\% ($1318\pm67$\,bar, $1.9\sigma$) with its rattling almost unchanged (0.648\,\AA) and
+$C_{44}$ only slightly stiffer ($-2.6\%$). Box size has no significant effect: 36,720 atoms gives $-6\%$ ($-0.6\sigma$) vs.\ 1,360. \stwo{} shows no significant gap: base, A and B are $-5\%$, $-5\%$ and $-10\%$ from UMA
+($1906\pm212$\,bar), all within $1\sigma$, although the rigid-molecule $C_{44}$ is also soft: by 2.8\% (base), 2.1\% (A) and 1.8\% (B).
+
+\section{Status and next steps}
+\textbf{Done:} UMA references, exp01/exp02, speed, shear-rate and size checks, and retrain~2 (\sone{} A, \stwo{} A/B). \textbf{Pending:} \sone{} B, whose training crashed after epoch 180/275 (cluster I/O error).
+\textbf{Caveats:} the UMA flow-stress references rest on only 4 (\sone) and 2 (\stwo) runs. There is no UMA reference at
+the production shear rate ($10^8$\pers), where the student gives 820\,bar. The students have seen reactant and product
+states, but not reaction paths or transition states.
+\textbf{Recommendation:} use candidate A for production in both systems. It keeps exp02's architecture, handles products, and is at least as accurate under shear. Next: more sheared and student-visited \sone{} frames, and more UMA shear replicas.
+
+\end{document}
