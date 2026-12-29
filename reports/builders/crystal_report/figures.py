@@ -34,6 +34,11 @@ ANT, MAL = "#257de0", "#f47230"
 SPC = {"ANTCEN": ANT, "MLEICA": MAL}
 MCOL = {"uma_omc": "#257de0", "uma_omol": "#00b894", "mace_omol": "#f47230"}
 MLAB = {"uma_omc": "UMA-omc", "uma_omol": "UMA-omol", "mace_omol": "MACE-OMOL"}
+# Unit-cell volumes (A^3). vol_vs_cif is computed from these, not from volume_change_pct in the result files: that one is
+# measured from the cell the relaxation started at (the loose UMA cell, 474.99 / 425.12), not from the CIF.
+V_CIF = {"ANTCEN": 475.350, "MLEICA": 434.642}
+V_RELAXED = {"ANTCEN": {"uma_omc": 456.568, "uma_omol": 422.498, "mace_omol": 428.138},
+             "MLEICA": {"uma_omc": 420.078, "uma_omol": 384.396, "mace_omol": 385.410}}
 W2 = 7.0                                      # double-column width (in)
 
 plt.rcParams.update({
@@ -282,7 +287,8 @@ def fig3():
     ax.minorticks_off()
     tag(ax, "c", x=-0.3)
     NUM["elastic"] = {c: {k: {q: cmp[c][k][q] for q in ("C11", "C22", "C33", "C44", "C55", "C66", "K", "G", "E", "nu",
-                                                        "vol_vs_cif", "B_c", "B_e", "tc_ratio")} for k in models}
+                                                        "B_c", "B_e", "tc_ratio")}
+                          | {"vol_vs_cif": round(100 * (V_RELAXED[c][k] / V_CIF[c] - 1), 2)} for k in models}
                       for c in cmp}
     NUM["elastic_exp"] = exp
     NUM["latt_tight"] = {c: E[c]["models"]["uma_omc"].get("lattice_energy") for c in E}

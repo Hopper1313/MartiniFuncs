@@ -41,7 +41,7 @@ Relaxed surface energies converge to $\pm$1--2\,\mJ{} at 20\,\AA{} slabs; the lo
 A screen of nine face pairs identifies anthracene \hkl{1\,1\,0}\,$|$\,maleic anhydride \hkl{1\,0\,0}\,T2 as the best
 Diels--Alder contact (13 of 28 anthracene sites aligned at 1.17\% strain). UMA-omc overestimates anthracene's elastic
 stiffness about five-fold against experiment and stiffens about twenty-fold on compression relative to expansion,
-a model artefact; two molecular-data models are closer to experiment but contract the cells by $\sim$10\%. The interface mismatch strain changes single-molecule pull-off energies by less than
+a model artefact; two molecular-data models are closer to experiment but contract the cells by 10--12\%. The interface mismatch strain changes single-molecule pull-off energies by less than
 1\,\kJ{} on the recommended pair, whereas molecules in amorphous aggregates are bound 20--50\% more weakly than on
 crystal faces.
 \end{minipage}\end{center}
@@ -138,8 +138,8 @@ slab; band $\pm$1.5\,\kJ. (c) Relaxed pull-off energies from melt-quenched blobs
 \end{figure*}
 
 Both crystals keep their space groups on relaxation (Table~\ref{tab:bulk}). Anthracene's energy surface is unusually flat on
-expansion: a relaxation stopped at $f_\mathrm{max}=0.01$\,eV\,\AA$^{-1}$ ends 3.9\% larger in volume than the tight
-minimum ($-3.9$\% vs.\ CIF) for only 7.8\,meV per molecule (0.75\,\kJ{}). Surface and interface calculations used the
+expansion: a relaxation stopped at $f_\mathrm{max}=0.01$\,eV\,\AA$^{-1}$ ends 4.0\% larger in volume than the tight
+minimum ($-4.0$\% vs.\ CIF) for only 7.8\,meV per molecule (0.75\,\kJ{}). Surface and interface calculations used the
 looser cell; lattice energies differ by $<$1\,\kJ{} between the two, and the elastic constants use the tight cell.
 The sublimation enthalpy of anthracene (102.5\,\kJ{}) is close to the commonly quoted experimental value of about
 100\,\kJ{}.
@@ -155,7 +155,7 @@ $E_\mathrm{att}$: weakest-binding face.}
  & anthracene & maleic anhydride\\
 \midrule
 space group, $Z$ & $P2_1/a$, 2 & $P2_12_12_1$, 4\\
-$\Delta V$ vs.\ CIF (tight) & $-3.88$\% & $-1.18$\%\\
+$\Delta V$ vs.\ CIF (tight) & $-3.95$\% & $-3.35$\%\\
 density (g\,cm$^{-3}$) & 1.297 & 1.551\\
 $\Elatt$ (\kJ) & $-107.4$ & $-76.4$\\
 $\Delta H_\mathrm{sub}$, 298\,K (\kJ) & 102.5 & 71.4\\
@@ -189,7 +189,7 @@ reproduce it, and the neighbour cap is never reached (Fig.~\ref{fig:elastic}, Ta
 room temperature, and the off-diagonal terms are nearly as large as the diagonal ones (Poisson ratio 0.46).
 The local bulk modulus is 115\,GPa on compression but 5.6\,GPa on expansion, the same softness that makes the loose
 relaxation drift (Section~3.1). UMA-omol and MACE-OMOL give smoother, nearly symmetric responses and $C_{ii}$ within
-about a factor of two of experiment, but contract both cells by 9--11\% because they lack crystal training data.
+about a factor of two of experiment, but contract both cells by 10--12\% because they lack crystal training data.
 Temperature (0\,K vs.\ room temperature) cannot explain a five-fold excess.
 
 \begin{table}[t]
@@ -201,13 +201,13 @@ Temperature (0\,K vs.\ room temperature) cannot explain a five-fold excess.
 \toprule
  & model & $K$ & $G$ & $E$ & $\nu$ & $\Delta V$\\
 \midrule
-anthracene & UMA-omc & 45.4 & 3.5 & 10.2 & 0.46 & $-3.9$\%\\
+anthracene & UMA-omc & 45.4 & 3.5 & 10.2 & 0.46 & $-4.0$\%\\
  & UMA-omol & 15.1 & 7.2 & 18.5 & 0.30 & $-11.1$\%\\
  & MACE-OMOL & 14.2 & 6.5 & 17.0 & 0.30 & $-9.9$\%\\
 \addlinespace[2pt]
-maleic anh. & UMA-omc & 17.4 & 3.1 & 8.8 & 0.42 & $-1.2$\%\\
- & UMA-omol & 13.3 & 4.3 & 11.6 & 0.36 & $-9.6$\%\\
- & MACE-OMOL & 15.4 & 5.0 & 13.5 & 0.35 & $-9.3$\%\\
+maleic anh. & UMA-omc & 17.4 & 3.1 & 8.8 & 0.42 & $-3.4$\%\\
+ & UMA-omol & 13.3 & 4.3 & 11.6 & 0.36 & $-11.6$\%\\
+ & MACE-OMOL & 15.4 & 5.0 & 13.5 & 0.35 & $-11.3$\%\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -245,7 +245,7 @@ The construction choices are benign: surfaces converge at 20\,\AA, and the recom
 pull-off energies by less than the scatter between sites. The caveats are mainly physical. (i) All quantities are static
 0\,K energies; no thermal expansion, zero-point or vibrational free energy is included. (ii) UMA-omc's anthracene
 elastic tensor is too stiff and strongly asymmetric; FEM models should not use it without scaling, and the
-molecular-data models trade better stiffness for $\sim$10\% too dense cells. (iii) Directly computed in-plane slab
+molecular-data models trade better stiffness for cells 10--12\% too small. (iii) Directly computed in-plane slab
 stiffnesses require tight relaxations: steps relaxed to 0.005\,eV\,\AA$^{-1}$ overestimated them 1.2--2.2-fold; at
 $5\times10^{-4}$ they match the directly measured holding loads to a few per cent, and anthracene slabs come out
 25--30\% softer in plane than the bulk tensor predicts. (iv) Pull-off shifts need tight relaxation too: at 0.02\,eV\,\AA$^{-1}$ the
