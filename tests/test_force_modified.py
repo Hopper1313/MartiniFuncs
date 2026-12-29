@@ -91,6 +91,34 @@ class ProxyTests(unittest.TestCase):
         self.assertEqual((Recorder.seen[-1]["charge"], Recorder.seen[-1]["spin"]), (-1, 2))
         self.assertNotIn("charge", atoms.info)          # the caller's atoms are not modified
 
+    def test_float32_model_forces_come_back_as_float64(self):
+        from ase.constraints import FixBondLengths
+
+        class Float32EMT(EMT):
+            def calculate(self, *args, **kwargs):
+                super().calculate(*args, **kwargs)
+                self.results["forces"] = self.results["forces"].astype(np.float32)
+
+        atoms = Atoms("CCOH", positions=[[0, 0, 0], [1.5, 0, 0], [0, 1.4, 0], [2.0, 1.0, 0.3]])
+        atoms.calc = ChargeSpinProxy(Float32EMT())
+        self.assertEqual(atoms.get_forces().dtype, np.float64)
+        atoms.set_constraint(FixBondLengths([(1, 3)]))
+        atoms.get_forces()                              # converges (float32 forces made FixBondLengths fail)
+
+    def test_constraints_are_applied_once_by_the_caller(self):
+        from ase.constraints import FixAtoms, FixBondLengths
+        atoms = Atoms("CCOH", positions=[[0, 0, 0], [1.5, 0, 0], [0, 1.4, 0], [2.0, 1.0, 0.3]])
+        atoms.calc = EMT()
+        raw = atoms.get_forces()
+        atoms.calc = ChargeSpinProxy(EMT())
+        atoms.set_constraint([FixAtoms(indices=[0]), FixBondLengths([(1, 3)])])
+        assert_allclose(atoms.get_forces(apply_constraint=False), raw, atol=1e-12)   # the proxy gives raw forces
+        constrained = atoms.get_forces()
+        assert_allclose(constrained[0], 0.0, atol=1e-12)
+        bond = atoms.positions[3] - atoms.positions[1]
+        m = atoms.get_masses()
+        self.assertAlmostEqual(float((constrained[3] / m[3] - constrained[1] / m[1]) @ bond), 0.0, places=8)
+
 
 @unittest.skipUnless(HAS_CMCC, "cmcc-reactions / Psience not importable")
 class InternalForceTests(unittest.TestCase):
@@ -253,12 +281,135 @@ class FragmentShearProjectorTests(unittest.TestCase):
     def test_reprojected_force_is_the_fitted_force_where_it_was_fitted(self):
         assert_allclose(self.projected_force().cartesian(self.x), self.projected, atol=1e-9)
 
+    def test_work_is_unchanged_by_moving_an_end_point_rigidly(self):
+        from scipy.spatial.transform import Rotation
+        force = self.projected_force()
+        ts = reference_structure("transition_state").positions
+        turned = ts @ Rotation.random(random_state=5).as_matrix().T + 3.0
+        self.assertAlmostEqual(force.work(self.x, ts), force.work(self.x, turned), places=8)
+
+    def test_batched_derivatives_equal_mcutils(self):
+        from MartiniFuncs.reactions.force_modified import (batched_values_and_derivatives,
+                                                           internal_values_and_derivatives, pair_internal_coordinates)
+        ts = reference_structure("transition_state")
+        specs = pair_internal_coordinates(ts, role_labels=("ANT", "MA"))
+        noisy = ts.positions + np.random.default_rng(0).normal(scale=0.1, size=ts.positions.shape)
+        x = np.array([ts.positions, noisy, self.x])
+        for k, (q, bt) in enumerate(zip(*batched_values_and_derivatives(x, specs))):
+            expected_q, expected_bt = internal_values_and_derivatives(x[k], specs)
+            assert_allclose(np.cos(q - expected_q), 1.0, atol=1e-12)       # dihedrals up to 2 pi
+            assert_allclose(bt, expected_bt, atol=1e-10)
+
+    def test_work_is_the_line_integral_along_the_body_path(self):
+        from MartiniFuncs.reactions.force_modified import _aligned, body_path, path_work
+        force = self.projected_force()
+        ts, _ = _aligned(reference_structure("transition_state").positions, self.x, self.m)
+        path = body_path(self.x, ts, self.m, self.a, self.b, force.path_points)
+        self.assertAlmostEqual(force.work(self.x, ts), path_work([force.cartesian(x) for x in path], path), places=9)
+
+    def test_work_reverses_with_the_path(self):
+        force = self.projected_force()
+        ts = reference_structure("transition_state").positions
+        self.assertAlmostEqual(force.work(self.x, ts), -force.work(ts, self.x), places=8)
+
     def test_internal_force_reproduces_the_projected_force(self):
         from MartiniFuncs.reactions.force_modified import InternalForce, pair_internal_coordinates
         ts = reference_structure("transition_state")
         specs = pair_internal_coordinates(ts, role_labels=("ANT", "MA"))
         force = InternalForce.from_cartesian(specs, self.x, self.projected)
         assert_allclose(force.cartesian(self.x), self.projected, atol=1e-9)
+
+
+class BodyPathTests(unittest.TestCase):
+    """On the path for the work, each molecule turns and slides as a body."""
+
+    def setUp(self):
+        from scipy.spatial.transform import Rotation
+        ts = reference_structure("transition_state")
+        roles = np.asarray(ts.arrays["pair_role"]).astype(str)
+        self.a, self.b = np.flatnonzero(roles == "ANT"), np.flatnonzero(roles == "MA")
+        self.start, self.m = ts.positions.copy(), ts.get_masses()
+        self.end = self.start.copy()
+        c = self.m[self.b] @ self.start[self.b] / self.m[self.b].sum()
+        turn = Rotation.from_rotvec(np.radians(170) * np.array([0.0, 0.6, 0.8]))
+        self.end[self.b] = turn.apply(self.start[self.b] - c) + c + [0.0, 0.5, 1.0]
+
+    def path(self, points=21):
+        from MartiniFuncs.reactions.force_modified import body_path
+        return body_path(self.start, self.end, self.m, self.a, self.b, points)
+
+    def test_ends_are_exact(self):
+        path = self.path()
+        assert_allclose(path[0], self.start, atol=1e-10)
+        assert_allclose(path[-1], self.end, atol=1e-10)
+
+    def test_a_turning_molecule_keeps_its_shape(self):
+        def shape(x):
+            return np.linalg.norm(x[self.b][:, None] - x[self.b][None], axis=-1)
+        for x in self.path():
+            assert_allclose(shape(x), shape(self.start), atol=1e-9)
+        halfway = 0.5 * (self.start + self.end)                       # the straight-line path squashes it
+        self.assertGreater(np.abs(shape(halfway) - shape(self.start)).max(), 1.0)
+
+    def test_centres_move_on_straight_lines(self):
+        w = self.m[self.b] / self.m[self.b].sum()
+        centres = np.array([w @ x[self.b] for x in self.path(5)])
+        assert_allclose(np.diff(centres, axis=0), np.tile([0.0, 0.125, 0.25], (4, 1)), atol=1e-10)
+
+    def test_shape_changes_are_blended_in(self):
+        self.end[self.a] = self.start[self.a] * [1.02, 1.0, 1.0]
+        path = self.path(3)
+        d = [np.linalg.norm(x[self.a[0]] - x[self.a[5]]) for x in path]
+        self.assertTrue(min(d[0], d[2]) - 1e-9 <= d[1] <= max(d[0], d[2]) + 1e-9)
+
+    def test_work_of_a_gradient_is_the_energy_difference(self):
+        from MartiniFuncs.reactions.force_modified import path_work
+        centre = self.start.mean(0)
+        path = self.path(401)
+        work = path_work([-(x - centre) for x in path], path)          # F = -grad of |x - centre|^2 / 2
+        expected = 0.5 * (((self.start - centre) ** 2).sum() - ((self.end - centre) ** 2).sum())
+        self.assertAlmostEqual(work, expected, places=6)
+
+
+class RemappedPairTests(unittest.TestCase):
+    def setUp(self):
+        self.ts = reference_structure("transition_state")
+        self.forces = np.random.default_rng(2).normal(size=(len(self.ts), 3))
+        decomposed = exported(self.ts, self.forces, np.random.default_rng(1).permutation(len(self.ts)))
+        self.pair = pair_input(decomposed, self.ts, role_labels=("ANT", "MA"))
+
+    def flipped(self):
+        """The pair and a reactant labelled by a wrong symmetry-equivalent matching of MA."""
+        from MartiniFuncs.reactions.force_modified import PairInput
+        from MartiniFuncs.reactions.mapping import _bond_graph, _matchings
+        rows = np.flatnonzero(np.asarray(self.ts.arrays["pair_role"]).astype(str) == "MA")
+        symbols = np.asarray(self.ts.get_chemical_symbols())
+        graph = _bond_graph(symbols[rows], self.ts.positions[rows], 1.3)
+        swap = next(m for m in _matchings(graph, graph) if m != list(range(len(rows))))
+        order = np.arange(len(self.ts))
+        order[rows] = rows[swap]
+        reactant = self.ts.copy()
+        reactant.positions = self.ts.positions[order]
+        atoms = self.pair.atoms[order]
+        return PairInput(atoms, self.pair.external_forces[order], self.pair.rows[order], 0.0), reactant
+
+    def test_a_fitting_label_is_left_alone(self):
+        from MartiniFuncs.reactions.force_modified import remapped_pair
+        self.assertIsNone(remapped_pair(self.pair, self.ts, self.ts, role_labels=("ANT", "MA")))
+
+    def test_a_flipped_label_is_corrected(self):
+        from MartiniFuncs.reactions.force_modified import remapped_pair
+        pair, reactant = self.flipped()
+        fixed = remapped_pair(pair, reactant, self.ts, role_labels=("ANT", "MA"))
+        assert_array_equal(fixed.rows, self.pair.rows)
+        assert_allclose(fixed.atoms.positions, self.pair.atoms.positions)
+        assert_allclose(fixed.external_forces, self.pair.external_forces)
+
+    def test_a_separated_pair_is_left_alone(self):
+        from MartiniFuncs.reactions.force_modified import remapped_pair
+        pair, reactant = self.flipped()
+        reactant.positions[np.asarray(self.ts.arrays["pair_role"]).astype(str) == "MA"] += 20.0
+        self.assertIsNone(remapped_pair(pair, reactant, self.ts, role_labels=("ANT", "MA")))
 
 
 @unittest.skipUnless(HAS_CMCC, "cmcc-reactions / Psience not importable")

@@ -19,7 +19,8 @@ The steps, per exported pair (pairs.extxyz, after recompute.ForceDecomposition):
 6. The reference TS (same atoms, mapped onto the pair) is re-optimized under
    the same f_q, i.e. the force written on the TS's own internal coordinates
    (reoptimize_with_force, TS step). The barrier under force is
-   [E - f_q . q](TS) - [E - f_q . q](R), exact for a constant f_q.
+   E(TS) - E(R) - W, with W the work of the applied force from R to TS along a
+   path on which each molecule moves as a body (body_path).
 
 The same coordinate set is used for every pair of a system (it is built from
 the reference), so f_q of different pairs can be compared coordinate by
@@ -46,13 +47,14 @@ from __future__ import annotations
 
 import functools
 import itertools
+import json
 from dataclasses import dataclass
 
 import numpy as np
 from ase import Atoms
 from ase.calculators.calculator import Calculator, all_changes
 
-from MartiniFuncs.reactions.mapping import _bond_graph, map_reference
+from MartiniFuncs.reactions.mapping import _bond_graph, map_reference, superposition_rmsd
 from MartiniFuncs.recompute.fragments import Fragments
 from MartiniFuncs.structure.alignment import kabsch_rotation
 
@@ -72,7 +74,11 @@ class ChargeSpinProxy(Calculator):
     """Energy and forces of an inner ASE calculator, with charge and spin always set in atoms.info.
 
     A new proxy is made for every Psience optimization, so the patch Psience
-    applies to it for the external force dies with it.
+    applies to it for the external force dies with it. The forces are the
+    model's raw forces: the copy the inner calculator sees carries no
+    constraints (the caller's Atoms applies its own, once). They are returned
+    as float64 (UMA gives float32): ASE constraints correct forces in place to
+    absolute tolerances that float32 cannot reach (FixBondLengths, 1e-13).
     """
     implemented_properties = ["energy", "forces"]
 
@@ -83,9 +89,11 @@ class ChargeSpinProxy(Calculator):
     def calculate(self, atoms=None, properties=("energy",), system_changes=all_changes):
         super().calculate(atoms, properties, system_changes)
         copy = self.atoms.copy()
+        copy.set_constraint()
         copy.info.update(charge=self.charge, spin=self.spin)
         copy.calc = self.inner
-        self.results = {"energy": float(copy.get_potential_energy()), "forces": np.array(copy.get_forces())}
+        self.results = {"energy": float(copy.get_potential_energy()),
+                        "forces": np.array(copy.get_forces(), dtype=np.float64)}
 
 
 def cmcc_evaluator(symbols, calculator, *, charge=0, spin=1):
@@ -109,6 +117,58 @@ def cmcc_evaluator(symbols, calculator, *, charge=0, spin=1):
             return atoms
 
     return CmccEvaluator(list(symbols), calc=calculator, charge=charge, multiplicity=spin)
+
+
+_UMA_CALCULATORS = {}
+
+
+def register_uma_evaluator(name="uma-local"):
+    """Register a Psience energy evaluator `name` that runs a local UMA checkpoint; returns its class.
+
+    Psience's own "uma" evaluator downloads models by name (no network on the
+    compute nodes) and, like every ASECalcEnergyEvaluator, drops charge and
+    spin. This one is selected with a serializable spec, as cmcc stores it:
+
+        {"method": "uma-local", "checkpoint": "/path/uma-s-1p2p1.pt", "device": "cuda",
+         "task": "omol", "inference_settings": {"tf32": False}, "multiplicity": 1}
+
+    The calculator (recompute.evaluation.uma_calculator) is loaded once per
+    (checkpoint, device, task, inference_settings) and shared; every
+    evaluation goes through a fresh ChargeSpinProxy, as in cmcc_evaluator.
+    """
+    from Psience.Molecools.Evaluator import ASECalcEnergyEvaluator, EnergyEvaluator
+    existing = EnergyEvaluator.evaluator_registry.get(name)
+    if existing is not None:
+        return existing
+
+    class LocalUMAEvaluator(ASECalcEnergyEvaluator):
+        @classmethod
+        def setup_calc(cls, *, checkpoint, device="cuda", task="omol", inference_settings=None, **_):
+            from MartiniFuncs.recompute.evaluation import uma_calculator
+            key = (str(checkpoint), str(device), str(task), json.dumps(inference_settings, sort_keys=True))
+            if key not in _UMA_CALCULATORS:
+                _UMA_CALCULATORS[key] = uma_calculator(checkpoint, task=task, device=device,
+                                                       inference_settings=inference_settings)
+            return _UMA_CALCULATORS[key]
+
+        def to_ase(self, gradient_modification_function=None, gradient_modification_mode="shift",
+                   convert_modification_distances=True, convert_modification_energies=True,
+                   orthogonal_projection_generator=None, **etc):
+            proxy = ChargeSpinProxy(self.eval, charge=self.charge, spin=self.multiplicity)
+            return self._modify_ase_calc(proxy, gradient_modification_function=gradient_modification_function,
+                                         gradient_modification_mode=gradient_modification_mode,
+                                         convert_modification_distances=convert_modification_distances,
+                                         convert_modification_energies=convert_modification_energies,
+                                         orthogonal_projection_generator=orthogonal_projection_generator)
+
+        def prep_ase(self, coords):
+            atoms = super().prep_ase(coords)
+            atoms.calc = ChargeSpinProxy(self.eval, charge=self.charge, spin=self.multiplicity)
+            return atoms
+
+    LocalUMAEvaluator.__name__ = LocalUMAEvaluator.__qualname__ = "LocalUMAEvaluator"
+    EnergyEvaluator.register(name, LocalUMAEvaluator)
+    return LocalUMAEvaluator
 
 
 def psience_molecule(atoms, evaluator, *, charge=0, spin=1):
@@ -198,6 +258,68 @@ def internal_values_and_derivatives(positions, specs):
     if dihedral.any():
         derivatives[:, dihedral] *= _dihedral_derivative_sign()
     return np.asarray(values, dtype=float), derivatives
+
+
+def batched_values_and_derivatives(positions, specs):
+    """internal_values_and_derivatives for many geometries at once: (P x n_q, P x 3N x n_q) from P x N x 3.
+
+    The same quantities as McUtils gives (tested equal), vectorized over
+    geometries and coordinates: McUtils loops over the coordinates in Python
+    (about 0.4 s per geometry for a 33-atom pair) and cannot stack dihedrals.
+    Used where many geometries are needed (the work along a path, averaging
+    over frames); the optimizations use McUtils. The derivatives are complex-step
+    derivatives, exact to rounding.
+    """
+    x = np.asarray(positions, dtype=float)
+    points, size = len(x), x[0].size
+    step = 1e-30
+    shifted = np.repeat(x.reshape(points, 1, size), size, axis=1).astype(complex)
+    shifted[:, np.arange(size), np.arange(size)] += 1j * step
+    shifted = shifted.reshape(points * size, -1, 3)
+    values, derivatives = np.empty((points, len(specs))), np.empty((points, size, len(specs)))
+
+    def dot(a, b):
+        return (a * b).sum(-1)
+
+    def store(columns, value, derivative):
+        values[:, columns] = value.reshape(points, size, -1)[:, 0]
+        derivatives[:, :, columns] = derivative.reshape(points, size, -1)
+
+    for n in (2, 3, 4):
+        columns = np.array([k for k, spec in enumerate(specs) if len(spec) == n], dtype=int)
+        if not len(columns):
+            continue
+        atoms = [shifted[:, rows] for rows in np.array([specs[k] for k in columns], dtype=int).T]
+        if n == 2:
+            v = atoms[0] - atoms[1]
+            r = np.sqrt(dot(v, v))
+            store(columns, r.real, r.imag / step)
+        elif n == 3:
+            u, w = atoms[0] - atoms[1], atoms[2] - atoms[1]
+            c = dot(u, w) / np.sqrt(dot(u, u) * dot(w, w))
+            store(columns, np.arccos(c.real), -c.imag / step / np.sqrt(1 - c.real ** 2))
+        else:
+            b1, b2, b3 = atoms[1] - atoms[0], atoms[2] - atoms[1], atoms[3] - atoms[2]
+            n1, n2 = np.cross(b1, b2), np.cross(b2, b3)
+            y, z = -np.sqrt(dot(b2, b2)) * dot(b1, n2), dot(n1, n2)        # McUtils' sign of the dihedral
+            store(columns, np.arctan2(y.real, z.real),
+                  (z.real * y.imag - y.real * z.imag) / step / (y.real ** 2 + z.real ** 2))
+    return values, derivatives
+
+
+def work_coefficients(specs, path, masses, first, second):
+    """c with W = c . f_q: the work along path of the re-projected force of any f_q (eV; one value per spec).
+
+    c_k is int P(x) dq_k/dx . dx along the path (P x N x 3 geometries, trapezoid
+    rule), i.e. the change of coordinate k with the motions removed that
+    fragment_shear_projector removes. c_k f_k is coordinate k's share of the
+    work, and for many f_q (frames, pairs) c needs computing only once.
+    """
+    path = np.asarray(path, dtype=float)
+    _, bt = batched_values_and_derivatives(path, specs)
+    kept = np.array([fragment_shear_projector(x, masses, first, second) @ b for x, b in zip(path, bt)])
+    steps = np.diff(path, axis=0).reshape(len(path) - 1, -1)
+    return np.einsum("pi,piq->q", steps, 0.5 * (kept[1:] + kept[:-1]))
 
 
 @dataclass(frozen=True)
@@ -293,6 +415,40 @@ def fragment_shear_projector(positions, masses, first, second):
     return np.eye(n) - (sq[:, None] * u) @ (u.T / sq[None, :])
 
 
+def body_path(start, end, masses, first, second, points):
+    """points geometries from start to end (N x 3 each), each fragment moving as a body.
+
+    A fragment's centre of mass moves on a straight line, its orientation turns
+    at a constant rate about one axis (the best-fit, mass-weighted rotation
+    start -> end), and its shape change is blended in linearly in its own
+    turning frame. Interpolating every atom on a straight line instead squashes
+    a fragment that turns (at 180 degrees it collapses halfway), and the work
+    of the applied force on that squashing is an artefact. The end points are
+    start and end exactly.
+    """
+    from scipy.spatial.transform import Rotation
+    start, end, m = (np.asarray(a, dtype=float) for a in (start, end, masses))
+    fractions = np.linspace(0.0, 1.0, int(points))
+    path = np.empty((len(fractions), *start.shape))
+    for rows in (np.asarray(first, dtype=int), np.asarray(second, dtype=int)):
+        w = m[rows] / m[rows].sum()
+        c0, c1 = w @ start[rows], w @ end[rows]
+        u, v = start[rows] - c0, end[rows] - c1
+        root = np.sqrt(w)[:, None]
+        turn = kabsch_rotation(u * root, v * root)                      # row vectors: u @ turn ~ v
+        vector = Rotation.from_matrix(turn.T).as_rotvec()
+        v_body = v @ turn.T
+        for k, t in enumerate(fractions):
+            path[k, rows] = c0 + t * (c1 - c0) + Rotation.from_rotvec(t * vector).apply(u + t * (v_body - u))
+    return path
+
+
+def path_work(forces, path):
+    """Work (eV) of forces (P x N x 3, eV/Angstrom, at the P path geometries) along path, by the trapezoid rule."""
+    forces, path = np.asarray(forces, dtype=float), np.asarray(path, dtype=float)
+    return float(np.sum(0.5 * (forces[1:] + forces[:-1]) * np.diff(path, axis=0)))
+
+
 @dataclass(frozen=True)
 class ProjectedInternalForce:
     """An InternalForce whose Cartesian force is re-projected at every geometry.
@@ -301,14 +457,17 @@ class ProjectedInternalForce:
     pair's net force/torque, the shear and the relative rotations of the two
     fragments are removed wherever the force is evaluated, not only where f_q
     was fitted. The result is not the gradient of a potential, so work is the
-    line integral of the applied force along the straight path start -> end
-    (path_points trapezoid nodes), not f_q . dq.
+    line integral of the applied force along body_path(start, end)
+    (path_points trapezoid nodes), not f_q . dq, and depends on that path
+    (little: 0.3 kcal/mol RMS over the ant20_ma20 pairs via the MD geometry
+    instead of directly). start and end are superposed first, so their overall
+    placement does not matter.
     """
     base: InternalForce
     masses: np.ndarray
     first: np.ndarray
     second: np.ndarray
-    path_points: int = 201
+    path_points: int = 41
 
     @property
     def specs(self):
@@ -324,11 +483,14 @@ class ProjectedInternalForce:
         return (projector @ self.base.cartesian(positions).ravel()).reshape(-1, 3)
 
     def work(self, start, end):
-        start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
-        step = end - start
-        path = np.linspace(0.0, 1.0, self.path_points)
-        integrand = [float(np.sum(self.cartesian(start + t * step) * step)) for t in path]
-        return float(np.trapezoid(integrand, path))
+        return float(self.work_by_coordinate(start, end).sum())
+
+    def work_by_coordinate(self, start, end):
+        """Each internal coordinate's share of work(start, end), eV (one value per spec)."""
+        start, masses = np.asarray(start, dtype=float), np.asarray(self.masses, dtype=float)
+        end, _ = _aligned(np.asarray(end, dtype=float), start, masses)
+        path = body_path(start, end, masses, self.first, self.second, self.path_points)
+        return self.generalized * work_coefficients(self.specs, path, masses, self.first, self.second)
 
     def scaled(self, factor):
         return ProjectedInternalForce(self.base.scaled(factor), self.masses, self.first, self.second,
@@ -465,7 +627,11 @@ class ForceModifiedResult:
     energy E. Barriers:
 
         barrier_plain        E(TS) - E(R) at the force-modified geometries
-        barrier_under_force  [E - f_q.q](TS) - [E - f_q.q](R) = barrier_plain - work
+        barrier_under_force  barrier_plain - work: the barrier including the push of
+                             the surroundings. This is the one to compare with the
+                             zero-force barrier; the first-order effect of the
+                             force is in work, barrier_plain alone has only the
+                             (second-order) strain of the two structures.
         barrier_md_geometry  E(reference TS) - E(MD pair geometry): not a barrier,
                              the MD geometry is a thermal snapshot
 
@@ -508,7 +674,8 @@ class ForceModifiedResult:
 def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spin=1, scale_force=1.0,
                     specs=None, role_labels=None, tol=0.01, max_iterations=500, optimizer_method="bfgs",
                     profile_generator="ase-dimer", initial_ts_step=1, num_ts_steps=3, ts_opt_settings=None,
-                    check_ts=True, ts_check_options=None, remove_fragment_shear=True, **options):
+                    check_ts=True, ts_check_options=None, remove_fragment_shear=True, generalized_force=None,
+                    **options):
     """Steps 4-6 for one PairInput: cmcc ForceOptimizer.reoptimize_with_force under f_q.
 
     reference_ts: the TS as Atoms in the pair's atom order with pair_role
@@ -538,11 +705,14 @@ def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spi
     and the forces within each member are kept. The applied force is then
     re-projected at every geometry (ProjectedInternalForce), so no shear or
     relative rotation reappears as the pair moves; it is no longer
-    conservative and the work is the straight-path line integral. Without the
+    conservative and the work is the line integral along body_path. Without the
     projection a constant shear slides one molecule across the other in the
     reactant optimization, and the net force is removed by the Euclidean
     projection of from_cartesian, which leaks part of it into the relative
-    motion. Further options go to reoptimize_with_force.
+    motion. generalized_force: f_q to apply (one value per spec, e.g. an average
+    over MD frames, environment_work.mean_generalized_force) instead of the one
+    from pair.external_forces; the pair is then only the starting geometry.
+    Further options go to reoptimize_with_force.
     """
     from cmcc_reactions.optimal_directions import ForceOptimizer
     bohr, hartree = _units()
@@ -552,17 +722,25 @@ def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spi
     labels = role_labels or tuple(dict.fromkeys(np.asarray(reference_ts.arrays["pair_role"]).astype(str)))
     if specs is None:
         specs = pair_internal_coordinates(reference_ts, role_labels=labels)
-    external = np.asarray(pair.external_forces, dtype=float)
-    if remove_fragment_shear:
+    if generalized_force is not None:
+        roles = np.asarray(reference_ts.arrays["pair_role"]).astype(str)
+        force = InternalForce(tuple(specs), np.asarray(generalized_force, dtype=float))
+        if force.generalized.shape != (len(specs),):
+            raise ValueError("generalized_force needs one value per internal coordinate")
+        if remove_fragment_shear:
+            force = ProjectedInternalForce(force, pair.atoms.get_masses(),
+                                           *(np.flatnonzero(roles == label) for label in labels))
+        force = force.scaled(scale_force)
+    elif remove_fragment_shear:
         roles = np.asarray(reference_ts.arrays["pair_role"]).astype(str)
         first, second = np.flatnonzero(roles == labels[0]), np.flatnonzero(roles == labels[1])
         masses = pair.atoms.get_masses()
         projector = fragment_shear_projector(pair.atoms.positions, masses, first, second)
-        external = (projector @ external.ravel()).reshape(-1, 3)
+        external = (projector @ np.asarray(pair.external_forces, dtype=float).ravel()).reshape(-1, 3)
         force = ProjectedInternalForce(InternalForce.from_cartesian(specs, pair.atoms.positions, external),
                                        masses, first, second).scaled(scale_force)
     else:
-        force = InternalForce.from_cartesian(specs, pair.atoms.positions, external).scaled(scale_force)
+        force = InternalForce.from_cartesian(specs, pair.atoms.positions, pair.external_forces).scaled(scale_force)
 
     def displacements(_reference, coords):
         return force.cartesian(np.asarray(coords, dtype=float).reshape(-1, 3) / bohr).reshape(1, -1)
@@ -610,6 +788,30 @@ def reoptimize_pair(pair, reference_ts, calculator, ts_hessian, *, charge=0, spi
     return ForceModifiedResult(r_atoms, ts_atoms, e_r, e_ts, e_md, e_ref, work, force, data, check)
 
 
+def remapped_pair(pair, reactant, reference, *, role_labels, scale=1.3, improvement=0.1, bound=6.0):
+    """The PairInput relabelled to fit its relaxed reactant, or None if its labelling already fits.
+
+    map_reference picks among symmetry-equivalent matchings at the MD geometry;
+    after relaxation another one can fit the reference TS better, and the TS
+    optimized with the old labels then faces the other way (R -> TS turns one
+    molecule by up to 180 degrees). improvement: RMSD gain (Angstrom) needed to
+    relabel. A reactant whose forming distances exceed bound (Angstrom) has
+    come apart and is left alone.
+    """
+    if max(np.linalg.norm(reactant.positions[i] - reactant.positions[j])
+           for i, j in forming_bonds(reference, role_labels=role_labels)) > bound:
+        return None
+    current = Atoms(reactant.get_chemical_symbols(), positions=reactant.positions)
+    current.new_array("pair_role", np.asarray(reference.arrays["pair_role"]).astype(str))
+    order, rmsd = map_reference(current, reference, role_labels=role_labels, scale=scale)
+    if superposition_rmsd(reactant.positions, reference.positions) - rmsd < improvement:
+        return None
+    atoms = Atoms(np.asarray(pair.atoms.get_chemical_symbols())[order].tolist(), positions=pair.atoms.positions[order])
+    atoms.new_array("pair_role", np.asarray(pair.atoms.arrays["pair_role"])[order])
+    return PairInput(atoms, np.asarray(pair.external_forces)[order], pair.rows[order],
+                     superposition_rmsd(atoms.positions, reference.positions))
+
+
 class ForceModifiedReaction:
     """recompute task: reactant and TS of each exported pair under its MD environment force.
 
@@ -629,7 +831,9 @@ class ForceModifiedReaction:
     ts_n_imaginary, ts_lowest_frequency (cm^-1), ts_forming_bond_projections
     (when the TS check runs, the default),
     generalized_force_norm, mapping_rmsd, and the per-coordinate generalized
-    forces as info generalized_forces. The forced reactant and TS are extra
+    forces as info generalized_forces. If the relaxed reactant fits the reference
+    TS better under another symmetry-equivalent labelling (remapped_pair), the
+    pair is relabelled and optimized again (info relabelled=True). The forced reactant and TS are extra
     structures (in the reference's atom order, with source_row = the input
     row of each atom, applied_forces and total_forces).
     """
@@ -653,6 +857,12 @@ class ForceModifiedReaction:
         pair = pair_input(structure, self.reference, role_labels=self.role_labels, scale=self.scale)
         result = reoptimize_pair(pair, self.reference, self.calculator, self.reference_hessian, specs=self.specs,
                                  charge=self.charge, spin=self.spin, **self.options)
+        relabelled = remapped_pair(pair, result.reactant, self.reference, role_labels=self.role_labels,
+                                   scale=self.scale)
+        if relabelled is not None:
+            pair = relabelled
+            result = reoptimize_pair(pair, self.reference, self.calculator, self.reference_hessian, specs=self.specs,
+                                     charge=self.charge, spin=self.spin, **self.options)
         out = _annotated(structure, "force_modified_reaction",
                          barrier_plain=result.barrier_plain, barrier_under_force=result.barrier_under_force,
                          barrier_md_geometry=result.barrier_md_geometry, work_under_force=result.work,
@@ -660,7 +870,8 @@ class ForceModifiedReaction:
                          energy_ts_forced=result.energy_transition_state,
                          fmax_reactant_forced=result.fmax_reactant, fmax_ts_forced=result.fmax_transition_state,
                          generalized_force_norm=float(np.linalg.norm(result.force.generalized)),
-                         generalized_forces=np.asarray(result.force.generalized), mapping_rmsd=pair.mapping_rmsd)
+                         generalized_forces=np.asarray(result.force.generalized), mapping_rmsd=pair.mapping_rmsd,
+                         relabelled=relabelled is not None)
         if result.ts_check is not None:
             check = result.ts_check
             out.info.update(ts_valid=check.valid, ts_n_imaginary=check.n_imaginary,
