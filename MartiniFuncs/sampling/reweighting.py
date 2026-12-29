@@ -3,7 +3,7 @@
 Energies are in eV and lengths in Angstrom (the PLUMED UNITS of
 sampling.umbrella). Windows are sampling.umbrella.Window restraints; a
 window's samples are its restrained coordinates: xi for "mean" windows,
-(d1, d2) for "pair" windows (window_samples).
+(d1, d2) for "pair" and "skew" windows, and for any mixture (window_samples).
 
 Both estimators give dimensionless window free energies f_k (in kT, f_0 = 0)
 and a log weight per pooled sample for the unbiased ensemble,
@@ -11,7 +11,7 @@ log w_n = -log sum_k N_k exp(f_k - beta w_k(x_n)). Any free-energy profile,
 including one along a coordinate that was not restrained (e.g. xi from 2D
 windows, or the ring dihedral), is then a weighted histogram of the samples
 (free_energy_profile). WHAM gets f_k self-consistently from binned
-histograms on the restrained coordinates; MBAR (pymbar) from the samples
+histograms on the restrained coordinates; MBAR from the samples
 themselves, without binning. Both assume samples are independent: thin
 correlated COLVAR rows (window_samples stride) or treat errors with
 block_bootstrap.
@@ -54,14 +54,17 @@ def read_colvar(path):
     return {name: data[:, i] for i, name in enumerate(fields)}
 
 
-def window_samples(colvar, window, *, discard_ps=0.0, stride=1):
-    """A window's restrained coordinates from its COLVAR: (n,) xi or (n, 2) (d1, d2).
+def window_samples(colvar, window, *, discard_ps=0.0, stride=1, distances=False):
+    """A window's samples from its COLVAR: (n,) xi for "mean" windows, else (n, 2) (d1, d2).
+
+    distances=True returns (d1, d2) for every kind, which is needed to combine
+    "mean" windows with "pair" or "skew" ones, or to profile the asymmetry.
 
     discard_ps drops the start (equilibration after leaving the pull snapshot);
     stride thins correlated rows.
     """
     keep = np.asarray(colvar["time"]) >= colvar["time"][0] + discard_ps
-    if window.cv == "mean":
+    if window.cv == "mean" and not distances:
         values = np.asarray(colvar["xi"])[keep]
     else:
         values = np.column_stack([np.asarray(colvar["d1"])[keep], np.asarray(colvar["d2"])[keep]])
@@ -71,10 +74,10 @@ def window_samples(colvar, window, *, discard_ps=0.0, stride=1):
 def _pool(samples, windows):
     if len(samples) != len(windows) or not windows:
         raise ValueError("Need one sample array per window")
-    cvs = {w.cv for w in windows}
-    if len(cvs) != 1:
-        raise ValueError("All windows must restrain the same coordinate")
-    width = len(windows[0].center)
+    two = [np.ndim(s) == 2 and np.shape(s)[1] == 2 for s in samples]
+    if not all(two) and (any(two) or any(w.cv != "mean" for w in windows)):
+        raise ValueError("Windows of different kinds need (d1, d2) samples (window_samples distances=True)")
+    width = 2 if all(two) else 1
     arrays = [np.asarray(s, dtype=float).reshape(-1, width) for s in samples]
     if any(len(a) == 0 for a in arrays):
         raise ValueError("Every window needs samples")
@@ -140,22 +143,63 @@ def wham(samples, windows, temperature_K, edges, *, tol=1e-8, max_iter=100000):
             "free_energy_eV": free.reshape(total.shape), "iterations": iteration}
 
 
-def mbar(samples, windows, temperature_K, **mbar_options):
-    """MBAR window free energies (kT, f_0 = 0) and per-sample log weights, via pymbar (pip install pymbar).
+def mbar(samples, windows, temperature_K, *, solver="auto", **mbar_options):
+    """MBAR window free energies (kT, f_0 = 0) and per-sample log weights; no binning. Returns as wham does.
 
-    Returns f, log_weights and samples like wham (no binning).
+    solver "pymbar" uses the pymbar package; "scipy" minimizes the same convex
+    MBAR objective (Shirts & Chodera 2008) directly, its gradient being
+    N_k - sum_n p_k(x_n); "auto" takes pymbar when installed.
     """
-    try:
-        from pymbar import MBAR
-    except ImportError as exc:
-        raise ImportError("mbar needs pymbar (pip install pymbar); wham needs no extra package") from exc
+    if solver not in {"auto", "pymbar", "scipy"}:
+        raise ValueError('solver must be "auto", "pymbar" or "scipy"')
     beta = 1.0 / (KB_EV_PER_K * temperature_K)
     x, counts = _pool(samples, windows)
     u_kn = np.array([beta * w.bias(x) for w in windows])
-    estimator = MBAR(u_kn, counts, **mbar_options)
-    f = np.asarray(estimator.f_k, dtype=float)
+    if solver != "scipy":
+        try:
+            from pymbar import MBAR
+        except ImportError as exc:
+            if solver == "pymbar":
+                raise ImportError('solver="pymbar" needs pymbar (pip install pymbar)') from exc
+            solver = "scipy"
+    if solver == "scipy":
+        f = _solve_mbar(u_kn, counts)
+    else:
+        f = np.asarray(MBAR(u_kn, counts, **mbar_options).f_k, dtype=float)
     f = f - f[0]
     return {"f": f, "log_weights": _log_weights(x, windows, counts, f, beta), "samples": x}
+
+
+def _solve_mbar(u_kn, counts, tol=1e-7, max_iter=200):
+    """f_k (kT) by damped Newton steps on the MBAR equations, started from thermodynamic integration."""
+    owner = np.repeat(np.arange(len(counts)), counts)
+    f = np.zeros(len(counts))
+    for k in range(1, len(counts)):                        # average of the two one-sided estimates, window to window
+        step = u_kn[k] - u_kn[k - 1]
+        f[k] = f[k - 1] + 0.5 * (step[owner == k - 1].mean() + step[owner == k].mean())
+    n = counts.astype(float)
+
+    def terms(f):
+        log_p = np.log(n)[:, None] + f[:, None] - u_kn
+        denominator = _logsumexp(log_p, axis=0)
+        return (denominator.sum() - n @ f) / n.sum(), np.exp(log_p - denominator)
+
+    value, p = terms(f)
+    for _ in range(max_iter):
+        gradient = p.sum(axis=1) - n
+        if np.max(np.abs(gradient) / n) < tol:
+            return f
+        hessian = np.diag(p.sum(axis=1)) - p @ p.T
+        direction = np.zeros_like(f)
+        direction[1:] = -np.linalg.lstsq(hessian[1:, 1:], gradient[1:], rcond=1e-12)[0]      # f_0 fixed
+        scale = min(1.0, 5.0 / max(np.max(np.abs(direction)), 1e-300))
+        for _ in range(40):
+            new_value, new_p = terms(f + scale * direction)
+            if new_value <= value + 1e-12:
+                break
+            scale /= 2
+        f, value, p = f + scale * direction, new_value, new_p
+    raise RuntimeError("MBAR did not converge; check window overlap")
 
 
 def free_energy_profile(values, log_weights, edges, temperature_K):

@@ -11,8 +11,10 @@ Workflow (docs/workflow_guide.md, "Umbrella sampling"):
 2. Collective variables, in PLUMED (UNITS LENGTH=A ENERGY=eV TIME=ps):
    d1, d2 the forming distances (minimum image), xi = (d1 + d2)/2, and phi the
    ring dihedral (radians), always printed so exo/endo changes are seen.
-   A Window restrains either xi ("mean") or (d1, d2) ("pair") with
-   0.5 * sum_d kappa_d (x_d - center_d)^2, PLUMED's RESTRAINT.
+   A Window restrains xi ("mean"), (d1, d2) ("pair"), or xi together with the
+   asymmetry dl = d1 - d2 ("skew", separate kappas) with
+   0.5 * sum_d kappa_d (x_d - center_d)^2, PLUMED's RESTRAINT. "mean" leaves
+   the two bonds free to form asynchronously; "skew" drives them to.
 3. Pulling run (Pull, MOVINGRESTRAINT) from the target's frame toward the
    product, writing a data file every few steps; assign_window_starts picks,
    for every window, the snapshot whose CV values are closest to its center.
@@ -32,7 +34,8 @@ from pathlib import Path
 import numpy as np
 
 KB_EV_PER_K = 8.617333262e-5
-CV_KINDS = ("mean", "pair")
+CV_KINDS = ("mean", "pair", "skew")
+_CV_ARGS = {"mean": "xi", "pair": "d1,d2", "skew": "xi,dl"}
 
 
 # ----------------------------------------------------------------------------- targets
@@ -217,7 +220,10 @@ def kappa_for_spacing(spacing, temperature_K, *, sigma_fraction=0.5):
 
 @dataclass(frozen=True)
 class Window:
-    """A harmonic restraint 0.5 * sum_d kappa_d (x_d - center_d)^2 (eV) on xi ("mean") or on (d1, d2) ("pair")."""
+    """A harmonic restraint 0.5 * sum_d kappa_d (x_d - center_d)^2 (eV).
+
+    cv "mean": xi. cv "pair": (d1, d2). cv "skew": (xi, d1 - d2).
+    """
     cv: str
     center: tuple
     kappa: tuple
@@ -232,8 +238,16 @@ class Window:
             raise ValueError("kappa must be positive")
 
     def bias(self, values):
-        """Bias energy (eV) of samples, shape (n,) for "mean" or (n, 2) for "pair"."""
-        x = np.asarray(values, dtype=float).reshape(-1, len(self.center))
+        """Bias energy (eV) of samples: (n, 2) rows of (d1, d2) for any cv, or (n,) xi values for "mean"."""
+        x = np.asarray(values, dtype=float)
+        if x.ndim == 2 and x.shape[1] == 2:
+            if self.cv == "mean":
+                x = x.mean(axis=1, keepdims=True)
+            elif self.cv == "skew":
+                x = np.column_stack([x.mean(axis=1), x[:, 0] - x[:, 1]])
+        elif self.cv != "mean":
+            raise ValueError(f'A "{self.cv}" window needs (n, 2) samples of (d1, d2)')
+        x = x.reshape(-1, len(self.center))
         return 0.5 * np.sum(np.asarray(self.kappa) * (x - np.asarray(self.center)) ** 2, axis=1)
 
 
@@ -281,11 +295,17 @@ def _numbers(values):
     return ",".join(f"{v:.6g}" for v in values)
 
 
-def plumed_input(target, restraint=None, *, colvar="COLVAR", stride=10, flush=1000):
+def plumed_input(target, restraint=None, *, steer_from=None, steer_steps=None, colvar="COLVAR", stride=10,
+                 flush=1000):
     """PLUMED input text for a target: the CVs, an optional Window or Pull restraint, and a PRINT line.
 
     COLVAR columns: time, xi, d1, d2, [phi], and the restraint's bias (and, for
     a pull, its accumulated work). Atom IDs are LAMMPS IDs. stride is in MD steps.
+
+    A Window can start away from its center: with steer_from (the starting
+    values of its coordinates) and steer_steps, the restraint moves from there
+    to the center during the first steer_steps steps and then stays. Discard
+    at least that part before unbiasing.
     """
     (t1, a1), (t2, a2) = target.forming_bonds
     lines = ["# Umbrella sampling of one diene + dienophile pair (MartiniFuncs.sampling.umbrella)",
@@ -296,6 +316,8 @@ def plumed_input(target, restraint=None, *, colvar="COLVAR", stride=10, flush=10
              f"d2: DISTANCE ATOMS={t2},{a2}",
              "xi: COMBINE ARG=d1,d2 COEFFICIENTS=0.5,0.5 PERIODIC=NO"]
     printed = ["xi", "d1", "d2"]
+    if getattr(restraint, "cv", None) == "skew":
+        lines.append("dl: COMBINE ARG=d1,d2 COEFFICIENTS=1,-1 PERIODIC=NO")
     if target.ring_dihedral_atoms is not None:
         bridge, termini, alkene, nitrogen = target.ring_dihedral_atoms
         lines += [f"termini: CENTER ATOMS={termini[0]},{termini[1]}",
@@ -303,11 +325,18 @@ def plumed_input(target, restraint=None, *, colvar="COLVAR", stride=10, flush=10
                   f"phi: TORSION ATOMS={bridge},termini,alkene,{nitrogen}"]
         printed.append("phi")
     if isinstance(restraint, Window):
-        args = "xi" if restraint.cv == "mean" else "d1,d2"
-        lines.append(f"restraint: RESTRAINT ARG={args} AT={_numbers(restraint.center)} KAPPA={_numbers(restraint.kappa)}")
+        if (steer_from is None) != (steer_steps is None):
+            raise ValueError("Give both steer_from and steer_steps, or neither")
+        args, center, kappa = _CV_ARGS[restraint.cv], _numbers(restraint.center), _numbers(restraint.kappa)
+        if steer_from is None:
+            lines.append(f"restraint: RESTRAINT ARG={args} AT={center} KAPPA={kappa}")
+        else:
+            Window(restraint.cv, tuple(steer_from), restraint.kappa)       # same shape checks
+            lines.append(f"restraint: MOVINGRESTRAINT ARG={args} STEP0=0 AT0={_numbers(steer_from)} KAPPA0={kappa} "
+                         f"STEP1={int(steer_steps)} AT1={center} KAPPA1={kappa}")
         printed.append("restraint.bias")
     elif isinstance(restraint, Pull):
-        args = "xi" if restraint.cv == "mean" else "d1,d2"
+        args = _CV_ARGS[restraint.cv]
         lines.append(f"pull: MOVINGRESTRAINT ARG={args} "
                      f"STEP0=0 AT0={_numbers(restraint.start)} KAPPA0={_numbers(restraint.kappa)} "
                      f"STEP1={int(restraint.steps)} AT1={_numbers(restraint.end)} KAPPA1={_numbers(restraint.kappa)}")
@@ -332,8 +361,9 @@ def assign_window_starts(colvar, windows, snapshot_steps, *, timestep_ps):
     rows = np.abs(time[None, :] - (steps * timestep_ps)[:, None]).argmin(axis=1)
     assigned = []
     for index, window in enumerate(windows):
-        names = ("xi",) if window.cv == "mean" else ("d1", "d2")
-        values = np.column_stack([np.asarray(colvar[n], dtype=float)[rows] for n in names])
+        d1, d2 = (np.asarray(colvar[n], dtype=float)[rows] for n in ("d1", "d2"))
+        values = {"mean": ((d1 + d2) / 2,), "pair": (d1, d2), "skew": ((d1 + d2) / 2, d1 - d2)}[window.cv]
+        values = np.column_stack(values)
         distance = np.linalg.norm(values - np.asarray(window.center), axis=1)
         best = int(distance.argmin())
         assigned.append({"window": index, "step": int(steps[best]), "values": values[best].tolist(),
@@ -443,8 +473,14 @@ run             ${pull_steps} every ${write_every} "write_data ${snapshot_dir}/p
 
 
 def lammps_window_input(*, data_file, steps, temperature_K, pressure_bar, plumed_file="plumed.dat",
-                        atom_style="atomic", t_damp=0.1, p_damp=1.0, dt_ps=0.0005, thermo_every=1000):
-    """LAMMPS input for one window: read_data the assigned pull snapshot, NPT with the window's PLUMED restraint."""
+                        atom_style="atomic", t_damp=0.1, p_damp=1.0, dt_ps=0.0005, thermo_every=1000,
+                        dump_every=None, elements=("C", "H", "N", "O"), final_data=None):
+    """LAMMPS input for one window: read_data the assigned pull snapshot, NPT with the window's PLUMED restraint.
+
+    dump_every, if given, writes window.lammpstrj (positions; elements names the
+    atom types in order). final_data, if given, is written after the last step:
+    a completed window, and the start of a longer one.
+    """
     if int(steps) < 1:
         raise ValueError("steps must be positive")
     text = _HEADER.format(title="Umbrella sampling: one window",
@@ -458,9 +494,17 @@ boundary        p p p
 read_data       {data_file}
 """
     text += _DYNAMICS.format(plumed_file=plumed_file, plumed_log="plumed.log")
-    text += """
+    if dump_every is not None:
+        if int(dump_every) < 1:
+            raise ValueError("dump_every must be positive")
+        text += f"""
+dump            frames all custom {int(dump_every)} window.lammpstrj id type element x y z
+dump_modify     frames element {' '.join(elements)} sort id
+"""
+    end = "" if final_data is None else f' every ${{window_steps}} "write_data {final_data}"'
+    text += f"""
 # MUST remain the final top-level command for fairchem-lammps
-run             ${window_steps}
+run             ${{window_steps}}{end}
 """
     return text
 

@@ -219,22 +219,72 @@ class ReweightingTests(unittest.TestCase):
         self.assertTrue(np.isfinite(profile).all())
 
     def test_mbar_matches_wham(self):
-        try:
-            import pymbar  # noqa: F401
-        except ImportError:
-            raise unittest.SkipTest("pymbar is not installed")
         rng = np.random.default_rng(3)
         grid = np.linspace(1.3, 3.6, 2301)
         windows = us.windows_1d(3.5, 1.4, 0.15, temperature_K=T)
         samples = exact_samples(double_well(grid), grid, windows, 1500, rng)
         edges = np.linspace(1.35, 3.55, 30)
         w = rw.wham(samples, windows, T, edges)
-        m = rw.mbar(samples, windows, T)
-        assert_allclose(m["f"], w["f"], atol=0.15)
         _, fw = rw.free_energy_profile(w["samples"], w["log_weights"], edges, T)
-        _, fm = rw.free_energy_profile(m["samples"], m["log_weights"], edges, T)
-        ok = np.isfinite(fw) & np.isfinite(fm)
-        self.assertLess(np.max(np.abs(fw[ok] - fm[ok])), 0.01)
+        fits = {"scipy": rw.mbar(samples, windows, T, solver="scipy")}
+        try:
+            import pymbar  # noqa: F401
+            fits["pymbar"] = rw.mbar(samples, windows, T, solver="pymbar")
+            assert_allclose(fits["scipy"]["f"], fits["pymbar"]["f"], atol=1e-4)
+        except ImportError:
+            with self.assertRaises(ImportError):
+                rw.mbar(samples, windows, T, solver="pymbar")
+        for m in fits.values():
+            assert_allclose(m["f"], w["f"], atol=0.15)
+            _, fm = rw.free_energy_profile(m["samples"], m["log_weights"], edges, T)
+            ok = np.isfinite(fw) & np.isfinite(fm)
+            self.assertLess(np.max(np.abs(fw[ok] - fm[ok])), 0.01)
+
+    def test_mixed_windows_recover_the_cost_of_asymmetry(self):
+        """xi-only windows plus asymmetry ("skew") windows, combined by MBAR from (d1, d2) samples."""
+        rng = np.random.default_rng(12)
+        axis = np.linspace(1.3, 3.7, 481)
+        d1, d2 = np.meshgrid(axis, axis, indexing="ij")
+        free = lambda xi, dl: double_well(xi) + 0.25 * dl ** 2 + 0.05 * dl
+        surface = free((d1 + d2) / 2, d1 - d2)
+        flat = np.column_stack([d1.ravel(), d2.ravel()])
+        windows = [us.Window("mean", (c,), (20.0,)) for c in np.arange(3.3, 1.55, -0.1)]
+        windows += [us.Window("skew", (2.3, c), (20.0, 1.5)) for c in (-0.9, -0.6, 0.6, 0.9)]
+        samples = []
+        for w in windows:
+            e = surface.ravel() + w.bias(flat)
+            p = np.exp(-(e - e.min()) / KT)
+            samples.append(flat[rng.choice(len(flat), 1500, p=p / p.sum())] + rng.uniform(-0.0025, 0.0025, (1500, 2)))
+        fit = rw.mbar(samples, windows, T, solver="scipy")
+        xi, dl = fit["samples"].mean(axis=1), fit["samples"][:, 0] - fit["samples"][:, 1]
+        near = np.abs(xi - 2.3) < 0.05
+        centers, cost = rw.free_energy_profile(dl[near], fit["log_weights"][near], np.linspace(-1.05, 1.05, 15), T)
+        truth = 0.25 * centers ** 2 + 0.05 * centers
+        error = cost - truth
+        self.assertLess(np.max(np.abs(error - error.mean())), 0.02)
+        with self.assertRaisesRegex(ValueError, "distances=True"):
+            rw.mbar([samples[0].mean(axis=1)] + samples[1:], windows, T, solver="scipy")
+
+    def test_asymmetry_window_bias_and_inputs(self):
+        w = us.Window("skew", (2.2, 0.6), (50.0, 1.5))
+        assert_allclose(w.bias([[2.5, 1.9], [2.4, 2.0]]), [0.0, 0.5 * 1.5 * 0.2 ** 2], atol=1e-12)
+        assert_allclose(us.Window("mean", (2.0,), (10.0,)).bias([[2.5, 1.9]]), us.Window("mean", (2.0,), (10.0,)).bias([2.2]))
+        target = us.UmbrellaTarget("anthracene_ma", 0, 1, 0, 0, 0.0, ((1, 2), (3, 4)), (3.0, 3.0))
+        text = us.plumed_input(target, w, steer_from=(2.2, 0.05), steer_steps=4000)
+        self.assertIn("dl: COMBINE ARG=d1,d2 COEFFICIENTS=1,-1 PERIODIC=NO", text)
+        self.assertIn("restraint: MOVINGRESTRAINT ARG=xi,dl STEP0=0 AT0=2.2,0.05 KAPPA0=50,1.5 STEP1=4000 AT1=2.2,0.6 "
+                      "KAPPA1=50,1.5", text)
+        self.assertIn("restraint.bias", text)
+        self.assertIn("RESTRAINT ARG=xi,dl AT=2.2,0.6 KAPPA=50,1.5", us.plumed_input(target, w))
+        with self.assertRaisesRegex(ValueError, "both"):
+            us.plumed_input(target, w, steer_from=(2.2, 0.05))
+        lmp = us.lammps_window_input(data_file="s.data", steps=100, temperature_K=T, pressure_bar=1, dump_every=50,
+                                     elements=("C", "H", "O"), final_data="end.data")
+        self.assertIn("dump_modify     frames element C H O sort id", lmp)
+        self.assertEqual(lmp.rstrip().splitlines()[-1].split(None, 1), ["run", '${window_steps} every ${window_steps} "write_data end.data"'])
+        colvar = {"time": np.array([0.0, 1.0]), "xi": np.array([2.2, 2.2]), "d1": np.array([2.2, 2.5]), "d2": np.array([2.2, 1.9])}
+        self.assertEqual(us.assign_window_starts(colvar, [w], [0, 2000], timestep_ps=0.0005)[0]["step"], 2000)
+        assert_allclose(rw.window_samples(colvar, us.Window("mean", (2.0,), (1.0,)), distances=True), [[2.2, 2.2], [2.5, 1.9]])
 
     def test_block_bootstrap_spread_and_validation(self):
         rng = np.random.default_rng(5)
