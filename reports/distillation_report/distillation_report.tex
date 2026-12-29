@@ -139,10 +139,9 @@ $C_{44}$ only slightly stiffer ($-2.6\%$). Box size has no significant effect: 3
 ($1906\pm212$\,bar), all within $1\sigma$, although the rigid-molecule $C_{44}$ is also soft: by 2.8\% (base), 2.1\% (A) and 1.8\% (B).
 
 \section{Status and next steps}
-\textbf{Done:} UMA references, exp01/exp02, speed, shear-rate and size checks, and retrain~2 (\sone{} A, \stwo{} A/B). \textbf{Pending:} \sone{} B, whose training crashed after epoch 180/275 (cluster I/O error).
+\textbf{Pending:} \sone{} B, whose training crashed after epoch 180/275 (cluster I/O error).
 \textbf{Caveats:} the UMA flow-stress references rest on only 4 (\sone) and 2 (\stwo) runs. There is no UMA reference at
-the production shear rate ($10^8$\pers), where the student gives 820\,bar. The students have seen reactant and product
-states, but not reaction paths or transition states.
-\textbf{Recommendation:} use candidate A for production in both systems. It keeps exp02's architecture, handles products, and is at least as accurate under shear. Next: more sheared and student-visited \sone{} frames, and more UMA shear replicas.
+the production shear rate ($10^8$\pers), where the student gives 820\,bar. None of these students has seen bond-forming or transition-state frames. In one pulled \stwo{} reaction, candidate A's energy was up to $\sim$1\,eV too low midway.
+\textbf{Recommendation:} use candidate A for unreacted and fully reacted mixtures, not for bond formation. \stwo{} production is on hold until the student is retrained on bond-forming frames (retrain~3). \sone{} next needs more sheared frames and UMA shear replicas.
 
 \end{document}
