@@ -23,7 +23,7 @@
 <text x="514" y="178" font-size="13.5" font-weight="600" fill="var(--ink)">Atom embedding</text>
 <text x="514" y="198" font-size="12" fill="var(--muted)">Each element gets a fixed code that a trained</text>
 <text x="514" y="215" font-size="12" fill="var(--muted)">layer turns into starting features.</text>
-<text x="514" y="232" font-size="12" fill="var(--muted)">Neighbours within 5.1 Å; distances in 128 Gaussians.</text>
+<text x="514" y="232" font-size="12" fill="var(--muted)">Neighbors within 5.1 Å; distances in 128 Gaussians.</text>
 <line x1="230.0" y1="246" x2="230.0" y2="266" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
 <line x1="710.0" y1="246" x2="710.0" y2="266" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
 <rect x="20" y="269" width="420" height="108" rx="9" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.5"/>
@@ -36,7 +36,7 @@
 <text x="514" y="293" font-size="13.5" font-weight="600" fill="var(--ink)">3 message-passing layers</text>
 <text x="514" y="313" font-size="12" fill="var(--muted)">128 scalar features per atom (rotation-invariant)</text>
 <text x="514" y="330" font-size="12" fill="var(--muted)">and 128 vector features (rotate with it).</text>
-<text x="514" y="347" font-size="12" fill="var(--muted)">Message step: gather from neighbours.</text>
+<text x="514" y="347" font-size="12" fill="var(--muted)">Message step: gather from neighbors.</text>
 <text x="514" y="364" font-size="12" fill="var(--muted)">Update step: mix an atom's scalars and vectors.</text>
 <line x1="230.0" y1="378" x2="230.0" y2="398" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
 <line x1="710.0" y1="378" x2="710.0" y2="398" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>

@@ -9,7 +9,7 @@ barrier validation are future pipeline stages.
 | Subpackage | Contents |
 |---|---|
 | `MartiniFuncs.io` | `lammps` (dump/input reader), `lammps_inputs`, `thermo`, `extxyz` (full-precision writer), `psience` |
-| `MartiniFuncs.structure` | `graph` (bond graphs, periodic neighbours), `periodic` (minimum image, TOR COM unwrapping), `molecules`, `alignment`, `packing` |
+| `MartiniFuncs.structure` | `graph` (bond graphs, periodic neighbors), `periodic` (minimum image, TOR COM unwrapping), `molecules`, `alignment`, `packing` |
 | `MartiniFuncs.trajectory` | `analysis` (`analyze_run`, `analyze_segments`), `parallel` (indexed frame chunks), `reactions` (topology-change events) |
 | `MartiniFuncs.statistics` | `md` (molecular observables, FFT lag MSD/correlations), `dynamics`, `diffusion`, `stability` |
 | `MartiniFuncs.pairs` | chemistry-independent pair machinery: `model` (`PairModel`, `PairCriteria`, registry), `assessment` (per-frame screen/measurement), `candidates` (cached candidates, `select_pairs`), `lifetimes`, `screening`, `structures` (pair/shell clusters, Extended XYZ), `topology` (cached fixed-topology evaluator) |
@@ -18,7 +18,7 @@ barrier validation are future pipeline stages.
 | `MartiniFuncs.chemistry.cpd_n4t` | the CPD + N4T Diels-Alder model: `model` (`CpdN4tModel`, `CpdN4tCriteria`), `pairs` (molecule classes, pair screen), `selection` (reactive sites and geometry), `build`, `visualization`, `legacy` (superseded helpers) |
 | `MartiniFuncs.recompute` | recompute exported pairs/clusters with a calculator (UMA): `fragments`, `evaluation` (isolated single points, optimizations), `tasks` (`ForceDecomposition` for F_isolated/F_env and energies, `FragmentRelaxation`, `FrozenShellOptimization`), `driver` (`recompute_file`) |
 | `MartiniFuncs.sampling` | umbrella sampling of one pair in its periodic box ([guide](docs/workflow_guide.md#step-6-umbrella-sampling-of-a-pair)): `umbrella` (targets from a cache, 1D/2D windows, PLUMED and LAMMPS inputs for the pull and the windows), `reweighting` (COLVAR reading, WHAM, MBAR via pymbar, profiles, barriers, block bootstrap) |
-| `MartiniFuncs.crystals` | organic molecular crystals ([guide](docs/organic_crystals.md)): `cif` (CIF reader using the file's own symmetry operators, disorder, whole molecules), `slabs` (molecule-preserving Miller slabs and terminations), `interfaces` (pymatgen ZSL lattice matching, two-crystal interfaces, collision velocities), `bulk` / `surfaces` / `morphology` (MLIP relaxations, lattice energy, EOS, elastic constants, surface energies, BFDH, Wulff), `workflow` (CIF to favoured faces); needs `pip install .[crystals]` |
+| `MartiniFuncs.crystals` | organic molecular crystals ([guide](docs/organic_crystals.md)): `cif` (CIF reader using the file's own symmetry operators, disorder, whole molecules), `slabs` (molecule-preserving Miller slabs and terminations), `interfaces` (pymatgen ZSL lattice matching, two-crystal interfaces, collision velocities), `bulk` / `surfaces` / `morphology` (MLIP relaxations, lattice energy, EOS, elastic constants, surface energies, BFDH, Wulff), `workflow` (CIF to favored faces); needs `pip install .[crystals]` |
 | `MartiniFuncs.workflows` | `cli` (`python -m MartiniFuncs`), `postprocess` (cache/report/export, per-pair trajectories), `progress`, `force_validation` |
 
 Pair chemistry is a pluggable [pair model](docs/pair_models.md), named for every pair analysis

@@ -207,7 +207,7 @@ svg text { font-family: var(--font-body); }
 
   <section id="s-direction">
     <div class="head"><div class="eyebrow">Direction dependence</div><h2>Young's modulus by direction</h2>
-      <p class="note">E(n) = 1 / (n n : S : n n), the stiffness under uniaxial stress along n with the other faces free. Each polar curve sweeps n through one plane of the Cartesian frame; the grey circles are 5 GPa apart.</p></div>
+      <p class="note">E(n) = 1 / (n n : S : n n), the stiffness under uniaxial stress along n with the other faces free. Each polar curve sweeps n through one plane of the Cartesian frame; the gray circles are 5 GPa apart.</p></div>
     <div class="grid">
       <div class="panel"><div class="polars" id="polars"></div></div>
       <div class="panel">
@@ -226,7 +226,7 @@ svg text { font-family: var(--font-body); }
 
   <section id="s-strained">
     <div class="head"><div class="eyebrow">Strained slabs</div><h2>Surface slabs under interface and biaxial strain (UMA-omc)</h2>
-      <p class="note">Each slab's in-plane lattice is fixed at the strained value; atoms relax (0.0005 eV/Å) and the faces are free. Strain energy is per unit surface area, relative to the same slab unstrained: <i>relaxed</i> lets atoms move, <i>rigid</i> moves each molecule's centre with the strain without letting it rotate or deform, <i>affine</i> scales every atom. Q2D is the slab's own in-plane stiffness from ±0.5 % strain on top of each state, as force per unit length (N/m; divide by thickness for GPa). Removal is the energy to pull one surface molecule out of a 3× larger slab, after relaxation to 0.005 eV/Å. These calculations use UMA-omc only; the crystal switch above picks the slab.</p></div>
+      <p class="note">Each slab's in-plane lattice is fixed at the strained value; atoms relax (0.0005 eV/Å) and the faces are free. Strain energy is per unit surface area, relative to the same slab unstrained: <i>relaxed</i> lets atoms move, <i>rigid</i> moves each molecule's center with the strain without letting it rotate or deform, <i>affine</i> scales every atom. Q2D is the slab's own in-plane stiffness from ±0.5 % strain on top of each state, as force per unit length (N/m; divide by thickness for GPa). Removal is the energy to pull one surface molecule out of a 3× larger slab, after relaxation to 0.005 eV/Å. These calculations use UMA-omc only; the crystal switch above picks the slab.</p></div>
     <div class="grid even">
       <div class="panel">
         <h3>Strain energy against equal biaxial strain</h3>
@@ -343,7 +343,7 @@ function renderStructure() {
   const nm = Math.max(...c.mol) + 1;
   const shades = Array.from({ length: nm }, (_, i) => mix(base, i % 2 ? "#ffffff" : "#000000", nm > 1 ? 0.12 + 0.1 * (i >> 1) : 0));
   const [a, b, cc] = c.cell, line = css("--muted");
-  // box centred on the molecules: origin = mean molecular centre - half a cell; each molecule's centre wrapped into it
+  // box centered on the molecules: origin = mean molecular center - half a cell; each molecule's center wrapped into it
   const inv = invert3([a, b, cc]);
   const toFrac = p => [0, 1, 2].map(j => p[0] * inv[0][j] + p[1] * inv[1][j] + p[2] * inv[2][j]);
   const com = Array.from({ length: nm }, () => [0, 0, 0]), cnt = new Array(nm).fill(0);
@@ -715,8 +715,8 @@ function renderChecks() {
   rows.push([ok, "Symmetric tensor", `|C − Cᵀ| / max|C| = ${(100 * k.asym).toFixed(1)} % before symmetrizing.`],
     [ok, "Obeys the crystal's point group", `Every tensor is averaged over the point group (${ST.code === "ANTCEN" ? "2/m, two-fold axis along b" : "222"}), as the Materials Project does; the largest entry this changes is ${t.sym_change.toFixed(3)} GPa, so the raw tensor already had the right symmetry.`]);
   if (k.supercell_ueV !== undefined) rows.push(
-    [ok, "No small-cell artefact", `A 2×2×2 supercell gives the same energy per atom (${k.supercell_ueV.toFixed(3)} µeV apart) and the same strained stresses.`],
-    [ok, "Neighbour cap not reached", `${k.neigh.mean.toFixed(0)} neighbours per atom on average (max ${k.neigh.max}) within UMA's 6 Å cutoff; its cap is ${k.cap}.`],
+    [ok, "No small-cell artifact", `A 2×2×2 supercell gives the same energy per atom (${k.supercell_ueV.toFixed(3)} µeV apart) and the same strained stresses.`],
+    [ok, "Neighbor cap not reached", `${k.neigh.mean.toFixed(0)} neighbors per atom on average (max ${k.neigh.max}) within UMA's 6 Å cutoff; its cap is ${k.cap}.`],
     [ok, "Not stuck in a symmetric saddle", `Rattled by 0.03 Å (3 seeds) and re-relaxed without symmetry: energy changes ${k.rattle_dE.join(", ")} meV/cell, cell parameters move ≤ ${k.rattle_cell.toFixed(3)} %. Strained stresses from the rattled minimum are unchanged.`]);
   rows.push([t.stable ? ok : fl, "Born stability", `All six eigenvalues positive (smallest ${t.eig[0].toFixed(2)} GPa).`],
     [nl ? fl : ok, nl ? "Strongly non-linear" : "Close to linear over ±0.5 % and ±2 %",
@@ -732,7 +732,7 @@ function renderChecks() {
     const r = t.C[0][0] / 8.9;
     rows.push([fl, "Stiffer than experiment", `Room-temperature ultrasonic measurements give roughly C<sub>11</sub> 9, C<sub>22</sub> 14, C<sub>33</sub> 17, C<sub>44</sub> 2.4, C<sub>55</sub> 2.8 GPa; ${lab} gives ${t.C[0][0].toFixed(0)}, ${t.C[1][1].toFixed(0)}, ${t.C[2][2].toFixed(0)}, ${t.C[3][3].toFixed(1)}, ${t.C[4][4].toFixed(1)} GPa (C<sub>11</sub> ${r.toFixed(1)}× experiment). A static 0 K calculation is expected to be stiffer than a room-temperature measurement${r > 3 ? ", but not by this much" : ", by tens of per cent to roughly twice"}.`]);
   } else rows.push([fl, "No experimental reference", "No measured elastic constants for maleic anhydride were found to compare with."]);
-  document.getElementById("checks-note").textContent = `Checks for ${lab} on ${c.name}. The numerical checks pass, so the tensor is what ${lab} predicts; the flags are about the physics the model gives, not about the calculation.${omc ? "" : " The supercell, neighbour-cap and rattle tests were run for UMA-omc only."}`;
+  document.getElementById("checks-note").textContent = `Checks for ${lab} on ${c.name}. The numerical checks pass, so the tensor is what ${lab} predicts; the flags are about the physics the model gives, not about the calculation.${omc ? "" : " The supercell, neighbor-cap and rattle tests were run for UMA-omc only."}`;
   document.getElementById("checks").innerHTML = `<thead><tr><th>Result</th><th>Check</th><th>Evidence (${lab}, ${c.name})</th></tr></thead><tbody>` +
     rows.map(([s, n, e]) => `<tr><td>${s}</td><td><b>${n}</b></td><td>${e}</td></tr>`).join("") + `</tbody>`;
 }

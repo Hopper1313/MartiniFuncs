@@ -30,7 +30,7 @@ uses the shared metrics only.
 
 `MartiniFuncs.chemistry.cpd_n4t`: cyclopentadiene (C5H6, 11 atoms) is the
 first member and the N4T maleimide dienophile (C11H9NO2, 23 atoms) the second.
-34-atom adducts take no part. Dimerization is not modelled, because it is not
+34-atom adducts take no part. Dimerization is not modeled, because it is not
 observed experimentally.
 
 | | |

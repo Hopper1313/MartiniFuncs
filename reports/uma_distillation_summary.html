@@ -181,7 +181,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
   <summary><span class="eyebrow">How</span><h3>How distillation works</h3></summary>
   <div class="body">
     <p>We follow the published recipe of <a href="https://github.com/ASK-Berkeley/distillation-electrolytes" target="_blank" rel="noopener">ASK-Berkeley/distillation-electrolytes</a>. UMA generates and labels the training data; the student learns from those labels; then we test the student against UMA on structures it has never seen. Both systems go through the same pipeline; only the conditions of the UMA runs change.</p>
-    <div class="panel scroll"><svg viewBox="0 0 940 340" width="100%" style="min-width:700px;display:block" role="img" aria-label="Distillation workflow: UMA runs MD, its snapshots are labelled by UMA, the student is trained on the labels, runs MD in LAMMPS, and is checked against UMA">
+    <div class="panel scroll"><svg viewBox="0 0 940 340" width="100%" style="min-width:700px;display:block" role="img" aria-label="Distillation workflow: UMA runs MD, its snapshots are labeled by UMA, the student is trained on the labels, runs MD in LAMMPS, and is checked against UMA">
 <defs>
   <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--muted)"/></marker>
 </defs>
@@ -260,7 +260,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
   <div class="sys">
     <div class="panel">
       <div class="controls">
-        <div class="ctl"><span>Colour by</span><div class="seg" data-sys="cpd" data-key="color"><button type="button" data-v="mol" aria-pressed="true">Molecule</button><button type="button" data-v="el" aria-pressed="false">Element</button></div></div>
+        <div class="ctl"><span>Color by</span><div class="seg" data-sys="cpd" data-key="color"><button type="button" data-v="mol" aria-pressed="true">Molecule</button><button type="button" data-v="el" aria-pressed="false">Element</button></div></div>
         <div class="ctl"><span>Show</span><div class="seg" data-sys="cpd" data-key="show"><button type="button" data-v="all" aria-pressed="true">Both</button><button type="button" data-v="CPD" aria-pressed="false">Cyclopentadiene</button><button type="button" data-v="TMI" aria-pressed="false">Tolylmaleimide</button></div></div>
       </div>
       <div class="viewer" id="view-cpd"><div class="fallback">Loading the 3D view…</div><span class="hint">drag to rotate · scroll to zoom</span></div>
@@ -278,7 +278,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
         <div class="viewer small" id="mol-cpd-TMI"><span class="hint">drag to rotate</span></div>
       </div>
       <div class="facts"><span class="fact">80 molecules, 1:1</span><span class="fact">1,360 atoms</span><span class="fact">cubic box ≈ 23 Å</span><span class="fact">≈ 1.357 g/cm³</span></div>
-      <p class="cap">Cyclopentadiene is the diene and the maleimide is the dienophile. In the small views, carbon is grey, hydrogen white, nitrogen blue and oxygen red.</p>
+      <p class="cap">Cyclopentadiene is the diene and the maleimide is the dienophile. In the small views, carbon is gray, hydrogen white, nitrogen blue and oxygen red.</p>
     </div>
   </div>
   </div>
@@ -289,7 +289,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
   <div class="body">
     <ol class="steps">
     <li><div><b>Reproduced the published example.</b> We reran the recipe on its own test case (NaPF<sub>6</sub> in DME) from scratch. Our student matched the authors' released model (force error 10.9 vs 11.3 meV/Å on the same 800 test structures), so the pipeline works as published.</div></li>
-    <li><div><b>Generated teacher data for our system.</b> UMA MD at 300 K under 5, 10 and 15 kbar, plus a UMA shear run at 10¹⁰ s⁻¹ (to 0.7 strain). Snapshots from these runs, and randomly perturbed copies of them, were labelled by UMA: 8,403 structures in total. A separate 1 ns UMA run, and the last 10 ps of the shear run, were kept out of training and used only for testing.</div></li>
+    <li><div><b>Generated teacher data for our system.</b> UMA MD at 300 K under 5, 10 and 15 kbar, plus a UMA shear run at 10¹⁰ s⁻¹ (to 0.7 strain). Snapshots from these runs, and randomly perturbed copies of them, were labeled by UMA: 8,403 structures in total. A separate 1 ns UMA run, and the last 10 ps of the shear run, were kept out of training and used only for testing.</div></li>
     <li><div><b>Trained the student.</b> A PaiNN message-passing network (FeNNol / JAX code), trained for 11 h on one H200 GPU. We weight the stress term strongly: under constant pressure the stress sets the density, and with the recipe's default weighting the student settled 0.3% less dense than UMA.</div></li>
     <li><div><b>Connected it to LAMMPS.</b> A small Python driver passes the student's forces and virial to LAMMPS, so our existing NPT and shear input files run unchanged, including box flips under large shear. Forces and stresses inside LAMMPS match direct model calls to within 0.0003 eV/Å and 0.3 bar.</div></li>
     </ol>
@@ -3290,7 +3290,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
     <li>Tested at 300 K, 5–15 kbar, and on UMA structures sheared at 10¹⁰ s⁻¹ up to 0.7 strain. Outside that range the student needs new UMA data and retraining; the pipeline takes new conditions as extra teacher runs.</li>
     <li>Next: shear simulations run by the student, compared with UMA shear runs at 10¹⁰ and 10⁹ s⁻¹; then the student alone at our production rate (10⁸ s⁻¹), with UMA re-computing forces and stress on its snapshots. These runs are set up but not yet run.</li>
     <li>Higher pressures and other shear rates are planned and will each get their own teacher data.</li>
-    <li>The LAMMPS driver rebuilds the student's neighbour list every step; reusing it should bring the speed closer to the 10 ns/day the student reaches in its native MD code.</li>
+    <li>The LAMMPS driver rebuilds the student's neighbor list every step; reusing it should bring the speed closer to the 10 ns/day the student reaches in its native MD code.</li>
     </ul>
   </div>
 </details>
@@ -3309,7 +3309,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
   <div class="sys">
     <div class="panel">
       <div class="controls">
-        <div class="ctl"><span>Colour by</span><div class="seg" data-sys="antma" data-key="color"><button type="button" data-v="mol" aria-pressed="true">Molecule</button><button type="button" data-v="el" aria-pressed="false">Element</button></div></div>
+        <div class="ctl"><span>Color by</span><div class="seg" data-sys="antma" data-key="color"><button type="button" data-v="mol" aria-pressed="true">Molecule</button><button type="button" data-v="el" aria-pressed="false">Element</button></div></div>
         <div class="ctl"><span>Show</span><div class="seg" data-sys="antma" data-key="show"><button type="button" data-v="all" aria-pressed="true">Both</button><button type="button" data-v="ANT" aria-pressed="false">Anthracene</button><button type="button" data-v="MAN" aria-pressed="false">Maleic anhydride</button></div></div>
       </div>
       <div class="viewer" id="view-antma"><div class="fallback">Loading the 3D view…</div><span class="hint">drag to rotate · scroll to zoom</span></div>
@@ -3327,7 +3327,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
         <div class="viewer small" id="mol-antma-MAN"><span class="hint">drag to rotate</span></div>
       </div>
       <div class="facts"><span class="fact">80 molecules, 1:1</span><span class="fact">1,320 atoms</span><span class="fact">cubic box ≈ 22.7 Å</span><span class="fact">≈ 1.552 g/cm³</span></div>
-      <p class="cap">Anthracene is the diene (across its central ring) and maleic anhydride the dienophile. No adducts formed in the 1 ns UMA production run: its potential energy stays flat. In the small views, carbon is grey, hydrogen white and oxygen red.</p>
+      <p class="cap">Anthracene is the diene (across its central ring) and maleic anhydride the dienophile. No adducts formed in the 1 ns UMA production run: its potential energy stays flat. In the small views, carbon is gray, hydrogen white and oxygen red.</p>
     </div>
   </div>
   </div>
@@ -3337,7 +3337,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
   <summary><span class="eyebrow">What we did</span><h3>Three steps, same pipeline as System 1</h3></summary>
   <div class="body">
     <ol class="steps">
-    <li><div><b>Generated teacher data at the production condition.</b> Starting from the last frame of the 1 ns UMA production run: UMA MD at 400 K under 25 kbar (105 ps), 15 and 35 kbar (25 ps each, bracketing 25 kbar by ±40% as 5 and 15 kbar bracket 10 kbar for System 1), plus a UMA shear run at 10¹⁰ s⁻¹ at 25 kbar (70 ps). Snapshots from these runs, and randomly perturbed copies of them, were labelled by UMA: 8,403 structures in total, split across the runs exactly as for System 1. The 1 ns production run and the last 10 ps of the shear run were kept out of training and used only for testing.</div></li>
+    <li><div><b>Generated teacher data at the production condition.</b> Starting from the last frame of the 1 ns UMA production run: UMA MD at 400 K under 25 kbar (105 ps), 15 and 35 kbar (25 ps each, bracketing 25 kbar by ±40% as 5 and 15 kbar bracket 10 kbar for System 1), plus a UMA shear run at 10¹⁰ s⁻¹ at 25 kbar (70 ps). Snapshots from these runs, and randomly perturbed copies of them, were labeled by UMA: 8,403 structures in total, split across the runs exactly as for System 1. The 1 ns production run and the last 10 ps of the shear run were kept out of training and used only for testing.</div></li>
     <li><div><b>Trained the student.</b> The same PaiNN network and the same strongly weighted stress loss as System 1, trained for 11.5 h on one H200 GPU (275 epochs).</div></li>
     <li><div><b>Ran it in LAMMPS.</b> The same Python driver as System 1, with the production run's NPT settings (Nosé–Hoover, 0.5 fs). Two 1 ns runs from the production run's last frame, with different random starting velocities.</div></li>
     </ol>
@@ -6373,7 +6373,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <details class="sec" open>
   <summary><span class="eyebrow">Results</span><h3>The student's cost grows in proportion to the number of atoms</h3></summary>
   <div class="body">
-  <p>Both students were timed in LAMMPS on one H200 GPU with boxes up to 64 times the production size, each with both neighbour-list methods the driver offers. UMA's earlier benchmark on the System 1 box, on 1 and 8 GPUs, is shown for comparison.</p>
+  <p>Both students were timed in LAMMPS on one H200 GPU with boxes up to 64 times the production size, each with both neighbor-list methods the driver offers. UMA's earlier benchmark on the System 1 box, on 1 and 8 GPUs, is shown for comparison.</p>
   <div class="panel">
     <p class="take">The student stays ahead of UMA at every size</p>
     <div class="legend"><span class="key"><i style="background: var(--stu)"></i>student, 1 GPU (System 2; rings: System 1)</span><span class="key"><i style="background: var(--uma)"></i>UMA, 8 GPUs</span><span class="key"><i style="background: repeating-linear-gradient(90deg, var(--uma) 0 6px, transparent 6px 10px)"></i>UMA, 1 GPU</span></div>
@@ -6427,12 +6427,12 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <text x="578.6" y="323.9" font-size="17" text-anchor="middle" fill="var(--uma)">×</text>
 <text x="578.6" y="340.4" font-size="11.5" text-anchor="middle" fill="var(--muted)">UMA, 1 GPU: out of memory at 36,720 atoms</text>
 </svg></div>
-    <p class="cap">Student: the System 2 model, with the neighbour-list method production uses (all-pairs up to 4,000 atoms, cell list above). Hollow rings: the System 1 student, which lies on the same line. UMA: benchmarked on the System 1 box only. Each point is a 1.5 ps NPT run at the system's production temperature and pressure, timed after the first 0.25 ps (JIT compilation). Boxes are the 1 ns UMA run's last frame replicated 1×1×1, 3×1×1, 2×2×2, 3×3×3 and 4×4×4.</p>
+    <p class="cap">Student: the System 2 model, with the neighbor-list method production uses (all-pairs up to 4,000 atoms, cell list above). Hollow rings: the System 1 student, which lies on the same line. UMA: benchmarked on the System 1 box only. Each point is a 1.5 ps NPT run at the system's production temperature and pressure, timed after the first 0.25 ps (JIT compilation). Boxes are the 1 ns UMA run's last frame replicated 1×1×1, 3×1×1, 2×2×2, 3×3×3 and 4×4×4.</p>
   </div>
   <div class="panel">
     <p class="take">Speed, memory and time for a 20 ns run</p>
     <div class="scroll"><table class="data"><thead><tr><th>Atoms</th><th>Box</th><th>All-pairs<br>steps/s</th><th>Cell list<br>steps/s</th><th>ns/day</th><th>Days for<br>20 ns</th><th>GPU memory<br>(GB)</th><th>vs UMA<br>1 GPU</th><th>vs UMA<br>8 GPUs</th></tr></thead><tbody><tr><td>1,320</td><td>1×1×1</td><td><b>167.3</b></td><td>158.2</td><td>7.23</td><td>2.8</td><td>2.4</td><td>6.8×</td><td>3.2×</td></tr><tr><td>3,960</td><td>3×1×1</td><td><b>74.0</b></td><td>67.8</td><td>3.20</td><td>6.3</td><td>6.0</td><td>8.0×</td><td>1.8×</td></tr><tr><td>10,560</td><td>2×2×2</td><td>29.1</td><td><b>30.8</b></td><td>1.33</td><td>15</td><td>10.9</td><td>8.6×</td><td>1.5×</td></tr><tr><td>35,640</td><td>3×3×3</td><td>5.9</td><td><b>9.9</b></td><td>0.43</td><td>47</td><td>41.6</td><td>out of memory</td><td>1.5×</td></tr><tr><td>84,480</td><td>4×4×4</td><td>—</td><td><b>4.2</b></td><td>0.18</td><td>112</td><td>105.5</td><td>—</td><td>—</td></tr></tbody></table></div>
-    <p class="cap">System 2 student on one H200. Bold: the faster neighbour-list method at each size; ns/day, days for 20 ns, memory and the UMA ratios use the method production picks (all-pairs up to 4,000 atoms, cell list above). The 4×4×4 all-pairs run was skipped: its all-pairs arrays would need about 250 GB. UMA ratios compare with UMA on the System 1 box at the same replication (1,360 atoms per copy, 3% more than System 2). The System 1 student runs within 3% of these speeds at every size.</p>
+    <p class="cap">System 2 student on one H200. Bold: the faster neighbor-list method at each size; ns/day, days for 20 ns, memory and the UMA ratios use the method production picks (all-pairs up to 4,000 atoms, cell list above). The 4×4×4 all-pairs run was skipped: its all-pairs arrays would need about 250 GB. UMA ratios compare with UMA on the System 1 box at the same replication (1,360 atoms per copy, 3% more than System 2). The System 1 student runs within 3% of these speeds at every size.</p>
   </div>
   </div>
 </details>
@@ -6518,7 +6518,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
   <div class="body">
     <ul>
     <li><b>Cost grows linearly.</b> Above 10,000 atoms the time per step grows as atoms<sup>0.96</sup> with the cell list. With all-pairs it grows as atoms<sup>1.31</sup>, and the cell list is 1.7× faster at 35,640 atoms.</li>
-    <li><b>The automatic neighbour-list choice is right.</b> All-pairs is faster up to about 4,000 atoms and the cell list above, which is where production's <span class="mono">--nblist auto</span> switches.</li>
+    <li><b>The automatic neighbor-list choice is right.</b> All-pairs is faster up to about 4,000 atoms and the cell list above, which is where production's <span class="mono">--nblist auto</span> switches.</li>
     <li><b>One GPU holds up to about 100,000 atoms.</b> The 84,480-atom box used 105 GB of the H200's 141 GB. The current driver runs on a single GPU.</li>
     <li><b>Against UMA on the same GPU, the student is 7–9× faster at every size UMA fits.</b> UMA runs out of memory on one GPU at 36,720 atoms.</li>
     <li><b>Against UMA on 8 GPUs, the lead narrows with size.</b> It is 3.2× at 1,320 atoms but about 1.5× from 10,000 atoms up, because UMA uses its 8 GPUs better on large boxes.</li>
@@ -6540,7 +6540,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <details class="sec" open>
   <summary><span class="eyebrow">Overview</span><h3>Inside the two networks</h3></summary>
   <div class="body">
-    <p>Both are graph neural networks: atoms are nodes, neighbours within a cutoff are connected, and repeated message-passing layers refine each atom's features before an energy is read out. UMA is far larger because it must cover all of chemistry; the student only has to cover one system. Both systems' students use the same architecture and settings.</p>
+    <p>Both are graph neural networks: atoms are nodes, neighbors within a cutoff are connected, and repeated message-passing layers refine each atom's features before an energy is read out. UMA is far larger because it must cover all of chemistry; the student only has to cover one system. Both systems' students use the same architecture and settings.</p>
     <div class="panel scroll"><svg viewBox="0 0 940 620" width="100%" style="min-width:700px;display:block" role="img" aria-label="Architectures: UMA teacher and PaiNN student, from inputs to energy, forces and stress">
 <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--muted)"/></marker></defs>
 <text x="20" y="22" font-size="15" font-weight="600" fill="var(--ink)" style="font-family:var(--font-display)">Teacher: UMA-S</text>
@@ -6566,7 +6566,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <text x="514" y="178" font-size="13.5" font-weight="600" fill="var(--ink)">Atom embedding</text>
 <text x="514" y="198" font-size="12" fill="var(--muted)">Each element gets a fixed code that a trained</text>
 <text x="514" y="215" font-size="12" fill="var(--muted)">layer turns into starting features.</text>
-<text x="514" y="232" font-size="12" fill="var(--muted)">Neighbours within 5.1 Å; distances in 128 Gaussians.</text>
+<text x="514" y="232" font-size="12" fill="var(--muted)">Neighbors within 5.1 Å; distances in 128 Gaussians.</text>
 <line x1="230.0" y1="246" x2="230.0" y2="266" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
 <line x1="710.0" y1="246" x2="710.0" y2="266" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
 <rect x="20" y="269" width="420" height="108" rx="9" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.5"/>
@@ -6579,7 +6579,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <text x="514" y="293" font-size="13.5" font-weight="600" fill="var(--ink)">3 message-passing layers</text>
 <text x="514" y="313" font-size="12" fill="var(--muted)">128 scalar features per atom (rotation-invariant)</text>
 <text x="514" y="330" font-size="12" fill="var(--muted)">and 128 vector features (rotate with it).</text>
-<text x="514" y="347" font-size="12" fill="var(--muted)">Message step: gather from neighbours.</text>
+<text x="514" y="347" font-size="12" fill="var(--muted)">Message step: gather from neighbors.</text>
 <text x="514" y="364" font-size="12" fill="var(--muted)">Update step: mix an atom's scalars and vectors.</text>
 <line x1="230.0" y1="378" x2="230.0" y2="398" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
 <line x1="710.0" y1="378" x2="710.0" y2="398" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arr2)"/>
@@ -6606,7 +6606,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <details class="sec" open>
   <summary><span class="eyebrow">Teacher</span><h3>UMA, layer by layer</h3></summary>
   <div class="body">
-    <p>Each column of dots is one layer of neurons, labelled with its width; lines between columns are fully connected (dense) layers. Widths are read from the model files: our UMA checkpoint and our trained System 1 student.</p>
+    <p>Each column of dots is one layer of neurons, labeled with its width; lines between columns are fully connected (dense) layers. Widths are read from the model files: our UMA checkpoint and our trained System 1 student.</p>
     <div class="panel scroll"><svg viewBox="0 0 940 1096" width="100%" style="min-width:760px;display:block" role="img" aria-label="UMA-S teacher network drawn as layers of nodes">
 <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--muted)"/></marker></defs>
 <rect x="10" y="10" width="920" height="214" rx="10" fill="var(--panel)" stroke="var(--line)" stroke-width="1.4"/>
@@ -6722,7 +6722,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <circle cx="814" cy="167.0" r="4.6" fill="var(--uma)" stroke="var(--panel)" stroke-width="1"/>
 <text x="814" y="77.0" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600" class="mono">384</text>
 <text x="814" y="187.0" font-size="10.5" fill="var(--muted)" text-anchor="middle">start features</text>
-<text x="814" y="201.0" font-size="10.5" fill="var(--muted)" text-anchor="middle">from neighbours</text>
+<text x="814" y="201.0" font-size="10.5" fill="var(--muted)" text-anchor="middle">from neighbors</text>
 <line x1="579" y1="89.0" x2="649" y2="89.0" stroke="var(--uma)" stroke-opacity="0.2" stroke-width="0.8"/>
 <line x1="579" y1="89.0" x2="649" y2="102.0" stroke="var(--uma)" stroke-opacity="0.2" stroke-width="0.8"/>
 <line x1="579" y1="89.0" x2="649" y2="115.0" stroke="var(--uma)" stroke-opacity="0.2" stroke-width="0.8"/>
@@ -6996,7 +6996,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <text x="430" y="386" font-size="12" fill="var(--muted)" text-anchor="start">matrices are merged once into one before MD starts.</text>
 <rect x="10" y="456" width="920" height="410" rx="10" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.4"/>
 <text x="24" y="478" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">3 · Message-passing block, repeated 4 times (each with its own weights)</text>
-<text x="24" y="506" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">EDGE-WISE: for each neighbour j within 6 Å (up to 300)</text>
+<text x="24" y="506" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">EDGE-WISE: for each neighbor j within 6 Å (up to 300)</text>
 <text x="24" y="526" font-size="11.5" fill="var(--ink)" text-anchor="start">1. Rotate both atoms' features so the bond points along z. Then only matching m components mix,</text>
 <text x="24" y="542" font-size="11.5" fill="var(--ink)" text-anchor="start">   so each m = 0, 1, 2 gets its own dense layer (an SO(2) convolution). The bond-length filter</text>
 <text x="24" y="558" font-size="11.5" fill="var(--ink)" text-anchor="start">   (288 → 128 → 128 → 1536 numbers) scales the inputs of the first convolution.</text>
@@ -7282,7 +7282,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <text x="24" y="768" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">ATOM-WISE: each atom on its own</text>
 <text x="24" y="738" font-size="10.5" fill="var(--muted)" text-anchor="start">Widths are each dense layer's input and output as stored. m = 0 outputs 384 features + 256 gates; for m = 1, 2 the output holds +m and −m halves.</text>
 <text x="24" y="788" font-size="11.5" fill="var(--ink)" text-anchor="start">Dense 128 → 128 on each l separately, gated nonlinearity (gates from a 128 → 256 SiLU layer on the l = 0 part),</text>
-<text x="24" y="804" font-size="11.5" fill="var(--ink)" text-anchor="start">dense 128 → 128 again, added back to the atom (residual). A normalisation layer precedes each half.</text>
+<text x="24" y="804" font-size="11.5" fill="var(--ink)" text-anchor="start">dense 128 → 128 again, added back to the atom (residual). A normalization layer precedes each half.</text>
 <text x="24" y="836" font-size="12" fill="var(--uma)" text-anchor="start" font-weight="600">Weights per block: 72.7 million stored across the 64 experts, 1.5 million in use after merging.</text>
 <rect x="10" y="882" width="920" height="204" rx="10" fill="var(--panel)" stroke="var(--line)" stroke-width="1.4"/>
 <text x="24" y="904" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">4 · Energy, forces and stress</text>
@@ -7415,7 +7415,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
     <div class="panel scroll"><svg viewBox="0 0 940 778" width="100%" style="min-width:760px;display:block" role="img" aria-label="PaiNN student network drawn as layers of nodes">
 <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--muted)"/></marker></defs>
 <rect x="10" y="10" width="920" height="192" rx="10" fill="var(--panel)" stroke="var(--line)" stroke-width="1.4"/>
-<text x="24" y="32" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">1 · Start: one feature set per atom, one filter per neighbour pair</text>
+<text x="24" y="32" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">1 · Start: one feature set per atom, one filter per neighbor pair</text>
 <rect x="32.3" y="106" width="75.4" height="22" rx="11" fill="var(--panel)" stroke="var(--line)"/>
 <text x="70" y="122" font-size="11.5" fill="var(--ink)" text-anchor="middle">element Z</text>
 <line x1="112" y1="118" x2="140" y2="118" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar3)"/>
@@ -7542,7 +7542,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <text x="870" y="128" font-size="11" fill="var(--muted)" text-anchor="middle">cutoff 5.1 Å</text>
 <rect x="10" y="222" width="920" height="330" rx="10" fill="var(--stu-soft)" stroke="var(--stu)" stroke-width="1.4"/>
 <text x="24" y="244" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">2 · Interaction layer, repeated 3 times (each with its own weights)</text>
-<text x="24" y="272" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">MESSAGE: atom i gathers from each neighbour j</text>
+<text x="24" y="272" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">MESSAGE: atom i gathers from each neighbor j</text>
 <circle cx="60" cy="313.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <circle cx="60" cy="326.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <circle cx="60" cy="339.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
@@ -7552,7 +7552,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <circle cx="60" cy="391.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <text x="60" y="301.0" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600" class="mono">128</text>
 <text x="60" y="411.0" font-size="11.5" fill="var(--muted)" text-anchor="middle">x_j of</text>
-<text x="60" y="425.0" font-size="11.5" fill="var(--muted)" text-anchor="middle">neighbour j</text>
+<text x="60" y="425.0" font-size="11.5" fill="var(--muted)" text-anchor="middle">neighbor j</text>
 <circle cx="160" cy="313.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <circle cx="160" cy="326.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <circle cx="160" cy="339.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
@@ -7655,7 +7655,7 @@ details.sec > summary:hover h3 { color: var(--stu); }
 <text x="384" y="364" font-size="11.5" fill="var(--muted)" text-anchor="start">Δv_ij = r̂_ij · h_vs + V_j · h_vv</text>
 <text x="384" y="380" font-size="11.5" fill="var(--muted)" text-anchor="start">  (vector message, along the bond)</text>
 <rect x="395.0" y="404" width="150.0" height="22" rx="11" fill="var(--panel)" stroke="var(--line)"/>
-<text x="470" y="420" font-size="11.5" fill="var(--ink)" text-anchor="middle">sum over neighbours j</text>
+<text x="470" y="420" font-size="11.5" fill="var(--ink)" text-anchor="middle">sum over neighbors j</text>
 <text x="470" y="444" font-size="11.5" fill="var(--ink)" text-anchor="middle">→ x_msg (128), V_msg (3 × 128)</text>
 <line x1="560" y1="262" x2="560" y2="538" stroke="var(--stu)" stroke-opacity="0.35" stroke-dasharray="4 4"/>
 <text x="576" y="272" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">UPDATE: atom i mixes its own features</text>

@@ -2,7 +2,7 @@
 
 Code: `MartiniFuncs/statistics/dynamics.py`, plus new outputs of `trajectory.analysis.analyze_run`:
 `com_nonaffine_angstrom`, `cell_origin_angstrom`, `orientation_axes`, topology events, and
-`analyze_segments`. All quantities use molecular centres of mass (COMs) unless stated otherwise.
+`analyze_segments`. All quantities use molecular centers of mass (COMs) unless stated otherwise.
 
 Notation:
 
@@ -38,11 +38,11 @@ the frame spacing, and `analyze_run` applies it at every source frame:
 
 **Special cases:**
 - **Constant cell:** Δr_aff = 0, so the non-affine trajectory equals TOR exactly.
-- **NPT with a fixed centre:** the origin moves by −ΔL/2, so Δr_aff = (s − ½)·ΔL, the barostat's dilation
-  about the centre. This term is bounded and averages to zero, so subtracting it is optional for NPT.
+- **NPT with a fixed center:** the origin moves by −ΔL/2, so Δr_aff = (s − ½)·ΔL, the barostat's dilation
+  about the center. This term is bounded and averages to zero, so subtracting it is optional for NPT.
 
 **Checks:**
-- Pure affine motion (shear, or dilation about the centre) gives zero non-affine displacement to 1e-9 Å.
+- Pure affine motion (shear, or dilation about the center) gives zero non-affine displacement to 1e-9 Å.
 - Shear plus Brownian motion recovers 6Dt, while the lab-frame MSD is more than twice as large.
 
 ---
@@ -51,7 +51,7 @@ the frame spacing, and `analyze_run` applies it at every source frame:
 
 The COM MSD of a dense liquid has three regimes:
 - **ballistic,** MSD = ⟨|V|²⟩ t², with ⟨|V|²⟩ = 3 k_BT/M (equipartition for a COM);
-- **a plateau** while each molecule rattles in the cage formed by its neighbours;
+- **a plateau** while each molecule rattles in the cage formed by its neighbors;
 - **diffusive,** MSD → 6Dt once molecules escape their cages.
 
 ### 2.1 Is the first lag resolved? (`sampling_diagnostics`)
@@ -100,7 +100,7 @@ A tail, or a second peak, above p_G at large r is direct evidence of cage-escape
 | free diffusion (independent increments) | 0 |
 | caged | negative |
 
-**Why −½ for a caged molecule.** Write R = c + ε, with c a slowly moving cage centre and ε a fast
+**Why −½ for a caged molecule.** Write R = c + ε, with c a slowly moving cage center and ε a fast
 fluctuation, independent between frames, with ⟨ε²⟩ = σ². Then
 
   d₁ = Δc₁ + ε₁ − ε₀ and d₂ = Δc₂ + ε₂ − ε₁, so ⟨d₁·d₂⟩ = −σ² and ⟨|d₁|²⟩ = 2σ²,
@@ -218,7 +218,7 @@ components; it is generic and not limited to one product size.
 
 **Persistence.** A change counts once it lasts `topology_persistence` consecutive source frames, meaning
 every component that changed at its first frame stays inside a changed component. A product that also
-grabs a neighbour for a moment still persists; a close contact that separates again does not. The
+grabs a neighbor for a moment still persists; a close contact that separates again does not. The
 event's frame is the first frame of that run.
 
 **Segments.** `analyze_segments` ends a segment at the event and starts the next one there, re-deriving

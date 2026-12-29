@@ -77,7 +77,7 @@ removes under NPT (Bullerjahn et al. 2023).
 ### 1.4 RDF for triclinic cells
 **Changed:** `stability.get_molecular_com_rdf` accepts `(frames, 3)` box lengths or `(frames, 3, 3)`
 cells. Non-orthorhombic cells use the fractional nearest image, then the shortest of its 27
-neighbours, which is exact below half the smallest plane spacing. Volumes use |det H|.
+neighbors, which is exact below half the smallest plane spacing. Volumes use |det H|.
 `write_report` passes cells when available. The `triu_indices` call is hoisted out of the frame loop.
 
 **Verified:** a brute-force image search confirms the minimum-image distances; passing orthorhombic
@@ -128,7 +128,7 @@ is withdrawn.
   checked for 2, then failed with a different message.
 - **`thermo.attach_thermo`:** a thermo alias that collides with a frame column (e.g. `temperature_K`
   when temperature was computed) is now joined as `thermo_temperature_K`. Previously this always raised.
-  `on_conflict="error"` keeps the old behaviour, and `coverage["renamed"]` lists any renames.
+  `on_conflict="error"` keeps the old behavior, and `coverage["renamed"]` lists any renames.
 - **`frame_parallel.prepare_frame`:**
   - returns a named `FrameSummary` instead of a 9-element tuple;
   - identity checks raise `ValueError` rather than `np.testing` `AssertionError`, which the CLI did not
@@ -141,9 +141,9 @@ is withdrawn.
 
 ---
 
-## Step 2: fast bond graph and neighbour search
+## Step 2: fast bond graph and neighbor search
 
-### 2.1 KD-tree periodic neighbour search
+### 2.1 KD-tree periodic neighbor search
 **Changed:** new `graph.periodic_pairs(positions, cell, pbc, cutoff)` returns every
 (i, j, S, d) with |r_j + S·H − r_i| < cutoff, using a SciPy KD-tree. Positions are wrapped into
 the cell; ghost images are added only within the cutoff of a face, with several layers when the
@@ -168,13 +168,13 @@ frame of the optional reaction screen paid that, 38–43 ms in total.
 |---|---|---|
 | `build_bond_graph` | 36 ms | 7 ms |
 | reaction screen | 38–43 ms | 3 ms |
-| shell neighbour index | 34 ms | 5 ms |
+| shell neighbor index | 34 ms | 5 ms |
 
 ### 2.2 Deterministic adjacency order
-**Changed:** each adjacency list is sorted by (neighbour ID, shift).
+**Changed:** each adjacency list is sorted by (neighbor ID, shift).
 
-**Why:** ASE returned neighbours in spatial-bin order, which depends on geometry; atom 158 had
-different neighbour orders in two dumps of the same system. Atom order within molecules (BFS from
+**Why:** ASE returned neighbors in spatial-bin order, which depends on geometry; atom 158 had
+different neighbor orders in two dumps of the same system. Atom order within molecules (BFS from
 the same root) is now reproducible across trajectories and frames.
 
 **Effect on outputs:** the order of atoms inside each molecule list (`molecule_atom_ids`,
@@ -200,7 +200,7 @@ calls per frame, 31–53% of pair-search and shell time.
 ### 2.4 One induced-subgraph helper
 **Changed:** new `graph.induced_subgraph`. `pair_selection._subgraph` uses it, and a new
 `geom_utils._mal_site_centers` uses it in `get_all_prereactive_pairs` and
-`get_pairs_distance_distribution`. These no longer slice `Atoms` and run a new periodic neighbour
+`get_pairs_distance_distribution`. These no longer slice `Atoms` and run a new periodic neighbor
 search for each of the 40 dienophiles per frame. `get_pairs_distance_distribution` now also checks
 that exactly two C=C atoms were found, as `get_all_prereactive_pairs` already did.
 
@@ -302,7 +302,7 @@ products are byte-identical to step 2.
   raises the same detailed error as before.
 - **New `_atoms_from_columns` and `_cell_from_bounds`** build the ASE `Atoms` directly from the parsed
   columns, using ASE's dump conventions:
-  - the cell comes from `construct_cell` (bounding box minus tilts, labelled tilt order, `abc origin`
+  - the cell comes from `construct_cell` (bounding box minus tilts, labeled tilt order, `abc origin`
     boxes);
   - positions from x / xs / xu / xsu, in ASE's priority order;
   - unit conversion of positions, velocities, forces and charges;
@@ -682,7 +682,7 @@ analysis exactly. Default outputs are unchanged apart from the added files and f
 `md_statistics`/`geom_utils` each held several unrelated topics. Subpackages make the chemistry
 replaceable (a general pair model follows in the next step) and make modules easier to find.
 
-**Changed (code motion only; no behaviour change):**
+**Changed (code motion only; no behavior change):**
 
 | old module | new location |
 |---|---|

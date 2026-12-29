@@ -41,14 +41,14 @@ Relaxed surface energies converge to $\pm$1--2\,\mJ{} at 20\,\AA{} slabs; the lo
 A screen of nine face pairs identifies anthracene \hkl{1\,1\,0}\,$|$\,maleic anhydride \hkl{1\,0\,0}\,T2 as the best
 Diels--Alder contact (13 of 28 anthracene sites aligned at 1.17\% strain). UMA-omc overestimates anthracene's elastic
 stiffness about five-fold against experiment and stiffens about twenty-fold on compression relative to expansion,
-a model artefact; two molecular-data models are closer to experiment but contract the cells by 10--12\%. The interface mismatch strain changes single-molecule pull-off energies by less than
+a model artifact; two molecular-data models are closer to experiment but contract the cells by 10--12\%. The interface mismatch strain changes single-molecule pull-off energies by less than
 1\,\kJ{} on the recommended pair, whereas molecules in amorphous aggregates are bound 20--50\% more weakly than on
 crystal faces.
 \end{minipage}\end{center}
 \vspace{0.5em}
 {\centering\includegraphics[width=\textwidth]{fig1_structures.pdf}\par}
 \captionof{figure}{Structures. (a,b) UMA-omc unit cells with whole molecules. (c) Equilibrium (Wulff) shapes from the relaxed
-surface energies; coloured faces are labelled with their area fractions. (d) The recommended interface, anthracene
+surface energies; colored faces are labeled with their area fractions. (d) The recommended interface, anthracene
 \hkl{1\,1\,0} below maleic anhydride \hkl{1\,0\,0}\,T2, built with the mismatch strain shared (side view, 18--21\,\AA{}
 slabs, periodic in plane).}\label{fig:struct}
 \vspace{0.6em}]
@@ -56,7 +56,7 @@ slabs, periodic in plane).}\label{fig:struct}
 \section{Introduction}
 Reactive collisions between organic crystals (here the Diels--Alder pair anthracene + maleic anhydride) are simulated
 with large interface models built through many choices: which faces meet, at which termination, rotation and registry,
-and how the lattice mismatch is absorbed. Each can bias what is measured afterwards. We document those choices, the
+and how the lattice mismatch is absorbed. Each can bias what is measured afterward. We document those choices, the
 bulk and surface properties behind them, the elastic constants supplied for continuum (FEM) models, and two controls on
 interface pull-off energies: the artificial mismatch strain, and crystalline versus amorphous environments.
 
@@ -81,7 +81,7 @@ compression.}
 \subsection{Structures, slabs and terminations}
 CIFs are parsed with ASE's tokenizer and the file's own symmetry operators\,\cite{ase}; molecules are reassembled
 from a covalent bond graph (radii $\times1.3$) and the major disorder component is kept. Slabs are built on a
-right-handed Miller basis (determinant 1, stacking vector on the $(hkl)$ side) and cut between centre-of-mass layers,
+right-handed Miller basis (determinant 1, stacking vector on the $(hkl)$ side) and cut between center-of-mass layers,
 so a slab is always stoichiometric and no molecule is split. Distinct cut planes (terminations T$n$) are ranked by contacts broken per nm$^2$. Symmetry-distinct faces come from spglib/pymatgen\,\cite{spglib,pymatgen};
 Bravais--Friedel--Donnay--Harker (BFDH) interplanar spacings with systematic absences\,\cite{bfdh} rank candidate
 faces before any energy is computed.
@@ -104,7 +104,7 @@ frozen, and \emph{adiabatic}, with the vacancy slab and the gas molecule relaxed
 Following standard practice for first-principles elastic tensors\,\cite{dejong}, each of the six Voigt strains
 ($\pm$0.5\%, engineering shear) is applied to the tightly relaxed cell ($f_\mathrm{max}=5\times10^{-4}$\,eV\,\AA$^{-1}$),
 molecules are displaced rigidly with the cell, ions are relaxed at fixed strained cell, and
-$C_{ij}=(\sigma_i^+-\sigma_i^-)/2\varepsilon_j$ from the Cauchy stress. The tensor is symmetrised and averaged over the
+$C_{ij}=(\sigma_i^+-\sigma_i^-)/2\varepsilon_j$ from the Cauchy stress. The tensor is symmetrized and averaged over the
 crystal point group; Voigt--Reuss--Hill moduli\,\cite{hill}, directional Young's moduli and the in-plane stiffness of each
 face follow. To separate model from method, it was repeated with UMA's \texttt{omol} task and with MACE-OMOL\,\cite{mace,omol25},
 both trained on isolated-molecule $\omega$B97M-V data.
@@ -112,7 +112,7 @@ both trained on isolated-molecule $\omega$B97M-V data.
 \subsection{Interfaces}
 Coincident supercells of two slabs are found with the Zur--McGill algorithm\,\cite{zsl} (mirror-image matches removed).
 The map from B's cell onto A's is decomposed as $F=RU$; $R$ is B's in-plane rotation and the strain is
-$\varepsilon_k=\lambda_k(U)-1$. The strain is shared equally between the two slabs by default, with molecular centres
+$\varepsilon_k=\lambda_k(U)-1$. The strain is shared equally between the two slabs by default, with molecular centers
 following the strain so no bond is stretched. Every cell up to 1\,500\,\AA$^2$ and 3\% strain is scored for
 Diels--Alder geometry: an anthracene site is \emph{lined up} when a maleic anhydride C=C midpoint lies within 1.5\,\AA{}
 (in plane) of its C9--C10 midpoint with the axes within 30$^\circ$, evaluated at the best lateral registry.
@@ -121,8 +121,8 @@ Diels--Alder geometry: an anthracene site is \emph{lined up} when a maleic anhyd
 \emph{Strained slabs.} To isolate the effect of the mismatch strain, single slabs are held at each slab's own strain
 tensor from the interface builder (shared or all on one side) or at $\pm$2\% biaxial strain, relaxed with free faces
 ($5\times10^{-4}$\,eV\,\AA$^{-1}$), and the pull-off energies recomputed (0.005\,eV\,\AA$^{-1}$). \emph{Amorphous aggregates.} Blobs (anthracene, maleic anhydride,
-1:2 mixtures) and periodic slabs are melt-quenched with UMA-omc (550$\to$50\,K) and minimised;
-every surface molecule is pulled off, and after the hole relaxes the molecule is reinserted and re-minimised, so that a
+1:2 mixtures) and periodic slabs are melt-quenched with UMA-omc (550$\to$50\,K) and minimized;
+every surface molecule is pulled off, and after the hole relaxes the molecule is reinserted and re-minimized, so that a
 glass that rearranges into a lower basin is not credited to the removal.
 
 \section{Results}
@@ -185,7 +185,7 @@ terrace costs 177\,\kJ{} ($1.66|\Elatt|$), while maleic anhydride sites span 80-
 \subsection{Elastic constants}
 Checks exclude numerical causes for UMA-omc's tensor: stresses equal $-\partial E/\partial\varepsilon$, energy
 curvature matches the stress slope, $\pm$0.25\% and $\pm$1\% steps agree, rattled restarts and a $2\times$ supercell
-reproduce it, and the neighbour cap is never reached (Fig.~\ref{fig:elastic}, Table~\ref{tab:elastic}). Anthracene $C_{11}$ is 46.7\,GPa against about 8.9\,GPa measured at
+reproduce it, and the neighbor cap is never reached (Fig.~\ref{fig:elastic}, Table~\ref{tab:elastic}). Anthracene $C_{11}$ is 46.7\,GPa against about 8.9\,GPa measured at
 room temperature, and the off-diagonal terms are nearly as large as the diagonal ones (Poisson ratio 0.46).
 The local bulk modulus is 115\,GPa on compression but 5.6\,GPa on expansion, the same softness that makes the loose
 relaxation drift (Section~3.1). UMA-omol and MACE-OMOL give smoother, nearly symmetric responses and $C_{ii}$ within

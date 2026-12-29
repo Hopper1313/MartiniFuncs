@@ -113,7 +113,7 @@
 <circle cx="814" cy="167.0" r="4.6" fill="var(--uma)" stroke="var(--panel)" stroke-width="1"/>
 <text x="814" y="77.0" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600" class="mono">384</text>
 <text x="814" y="187.0" font-size="10.5" fill="var(--muted)" text-anchor="middle">start features</text>
-<text x="814" y="201.0" font-size="10.5" fill="var(--muted)" text-anchor="middle">from neighbours</text>
+<text x="814" y="201.0" font-size="10.5" fill="var(--muted)" text-anchor="middle">from neighbors</text>
 <line x1="579" y1="89.0" x2="649" y2="89.0" stroke="var(--uma)" stroke-opacity="0.2" stroke-width="0.8"/>
 <line x1="579" y1="89.0" x2="649" y2="102.0" stroke="var(--uma)" stroke-opacity="0.2" stroke-width="0.8"/>
 <line x1="579" y1="89.0" x2="649" y2="115.0" stroke="var(--uma)" stroke-opacity="0.2" stroke-width="0.8"/>
@@ -387,7 +387,7 @@
 <text x="430" y="386" font-size="12" fill="var(--muted)" text-anchor="start">matrices are merged once into one before MD starts.</text>
 <rect x="10" y="456" width="920" height="410" rx="10" fill="var(--uma-soft)" stroke="var(--uma)" stroke-width="1.4"/>
 <text x="24" y="478" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">3 · Message-passing block, repeated 4 times (each with its own weights)</text>
-<text x="24" y="506" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">EDGE-WISE: for each neighbour j within 6 Å (up to 300)</text>
+<text x="24" y="506" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">EDGE-WISE: for each neighbor j within 6 Å (up to 300)</text>
 <text x="24" y="526" font-size="11.5" fill="var(--ink)" text-anchor="start">1. Rotate both atoms' features so the bond points along z. Then only matching m components mix,</text>
 <text x="24" y="542" font-size="11.5" fill="var(--ink)" text-anchor="start">   so each m = 0, 1, 2 gets its own dense layer (an SO(2) convolution). The bond-length filter</text>
 <text x="24" y="558" font-size="11.5" fill="var(--ink)" text-anchor="start">   (288 → 128 → 128 → 1536 numbers) scales the inputs of the first convolution.</text>
@@ -673,7 +673,7 @@
 <text x="24" y="768" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">ATOM-WISE: each atom on its own</text>
 <text x="24" y="738" font-size="10.5" fill="var(--muted)" text-anchor="start">Widths are each dense layer's input and output as stored. m = 0 outputs 384 features + 256 gates; for m = 1, 2 the output holds +m and −m halves.</text>
 <text x="24" y="788" font-size="11.5" fill="var(--ink)" text-anchor="start">Dense 128 → 128 on each l separately, gated nonlinearity (gates from a 128 → 256 SiLU layer on the l = 0 part),</text>
-<text x="24" y="804" font-size="11.5" fill="var(--ink)" text-anchor="start">dense 128 → 128 again, added back to the atom (residual). A normalisation layer precedes each half.</text>
+<text x="24" y="804" font-size="11.5" fill="var(--ink)" text-anchor="start">dense 128 → 128 again, added back to the atom (residual). A normalization layer precedes each half.</text>
 <text x="24" y="836" font-size="12" fill="var(--uma)" text-anchor="start" font-weight="600">Weights per block: 72.7 million stored across the 64 experts, 1.5 million in use after merging.</text>
 <rect x="10" y="882" width="920" height="204" rx="10" fill="var(--panel)" stroke="var(--line)" stroke-width="1.4"/>
 <text x="24" y="904" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">4 · Energy, forces and stress</text>

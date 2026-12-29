@@ -24,7 +24,7 @@ from matplotlib.patches import Rectangle
 from structure_draw import draw_structure
 
 PAGE = Path(__file__).resolve().parents[2] / "crystal_builder_showcase.html"
-ANT, MAL = "#257de0", "#f47230"                     # species colours (STYLE.md)
+ANT, MAL = "#257de0", "#f47230"                     # species colors (STYLE.md)
 NAME = {"ANTCEN": "Anthracene", "MLEICA": "Maleic anhydride"}
 SPC = {"ANTCEN": ANT, "MLEICA": MAL}
 REC = "1,1,0|1,0,0T2"                               # recommended pair (page section 5/6)
@@ -53,7 +53,7 @@ def footnote(fig, text, y=-0.02):
 
 
 def tint(c, t):
-    """Mix colour c towards white by fraction t (0 = full colour)."""
+    """Mix color c toward white by fraction t (0 = full color)."""
     r = np.array(to_rgb(c))
     return tuple(r + (1 - r) * t)
 
@@ -168,8 +168,8 @@ def fig_exposure():
         axs.set_ylim(ytop + 8.5 - H, ytop + 8.5)
         axs.text(xc, ytop + 2.0, f"rings {depth:.1f} Å below\nthe top atom", ha="center", va="bottom", fontsize=13,
                  color=INK)
-    fig.text(0.632, 0.075, "side view; top-layer central rings in colour\n"
-             "dashed: outermost atom · dotted: ring centre", fontsize=12, color=INK2, ha="left", va="top")
+    fig.text(0.632, 0.075, "side view; top-layer central rings in color\n"
+             "dashed: outermost atom · dotted: ring center", fontsize=12, color=INK2, ha="left", va="top")
     footnote(fig, "UMA-omc relaxed slabs, top face of each face/termination (maleic anhydride is not centrosymmetric; top shown). "
              "Depth: C9/C10 midpoint (anthracene) or C=C midpoint (maleic anhydride)\nbelow the outermost atom; "
              "γ from the relaxed thin slab. No experimental reference.", y=0.0)
@@ -223,7 +223,7 @@ def fig_pair_matrix():
     ax.set_ylabel("anthracene face (W_cl in mJ/m²)", fontsize=16)
     ax.set_xlabel("maleic anhydride face (W_cl in mJ/m²)", fontsize=16, labelpad=12)
     ax.set_title("Nine face pairs: the three easiest cleavage planes of each crystal", pad=20)
-    # colour key
+    # color key
     cax = fig.add_axes([0.62, 0.035, 0.26, 0.022])
     cax.imshow(np.linspace(0, 0.5, 100)[None, :], cmap=cmap, vmin=0, vmax=0.5, aspect="auto", extent=(0, 0.5, 0, 1))
     cax.set_yticks([]); cax.set_xticks([0, 0.25, 0.5]); cax.set_xticklabels(["0", "0.25", "0.5"], fontsize=12)
@@ -285,7 +285,7 @@ def fig_size():
     ax.annotate(f"2 × 2 repeat: {big['n_atoms']:,} atoms\n({big['n_atoms'] / built['n_atoms']:.0f}× the cost, same strain)",
                 (big["n_atoms"], 100 * big["max_strain"]), xytext=(0, 62), textcoords="offset points", ha="center",
                 fontsize=13, color=INK, arrowprops=dict(arrowstyle="-", color=INK2, lw=1.2, shrinkB=8))
-    ax.text(0.98, 0.875, "grey: other coincident cells of this pair\n(atoms estimated at 4 | 3 layers from area)",
+    ax.text(0.98, 0.875, "gray: other coincident cells of this pair\n(atoms estimated at 4 | 3 layers from area)",
             transform=ax.transAxes, fontsize=12, color=INK2, ha="right", va="top")
     # marker key
     for k, (m, t) in enumerate([("o", "1 × 1"), ("s", "2 × 1"), ("D", "2 × 2")]):

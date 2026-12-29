@@ -18,7 +18,7 @@ ATOM_R = {1: 0.22, 6: 0.36, 7: 0.36, 8: 0.36}       # drawn radii (A) for poster
 
 
 def _bonds(pos, Z, factor):
-    """Covalent bonds (no periodic images), via a neighbour tree so thousands of atoms stay cheap."""
+    """Covalent bonds (no periodic images), via a neighbor tree so thousands of atoms stay cheap."""
     from scipy.spatial import cKDTree
     r = covalent_radii[Z]
     pairs = cKDTree(pos).query_pairs(factor * 2 * r.max(), output_type="ndarray")
@@ -35,10 +35,10 @@ def draw_structure(ax, atoms, rotation="", scale=1.0, highlight=None, fade=None,
                    atom_colors=None, radius_scale=1.0, bonds=True):
     """Draw `atoms` on `ax` (axis turned off, equal aspect).
 
-    highlight: indices drawn at full colour while the rest are faded (or `fade` indices faded).
+    highlight: indices drawn at full color while the rest are faded (or `fade` indices faded).
     extra_bonds: (i, j) pairs drawn dashed (e.g. forming bonds), style dict in extra_style.
     cell: draw the projected unit cell edges.
-    atom_colors: optional (N, 3) RGB array overriding element colours (e.g. colour by species).
+    atom_colors: optional (N, 3) RGB array overriding element colors (e.g. color by species).
     radius_scale: multiplies the drawn atom radii (use < 1 for thousands of atoms); bonds=False skips sticks.
     Returns the projected 2D positions (for annotations).
     """
@@ -54,7 +54,7 @@ def draw_structure(ax, atoms, rotation="", scale=1.0, highlight=None, fade=None,
     if fade is not None:
         faded[list(fade)] = True
     col = np.array([jmol_colors[z] for z in Z])
-    col[Z == 6] = (0.35, 0.35, 0.35)                     # darker carbon than jmol grey reads better
+    col[Z == 6] = (0.35, 0.35, 0.35)                     # darker carbon than jmol gray reads better
     if atom_colors is not None:
         col = np.asarray(atom_colors, float)[:, :3].copy()
     col = np.where(faded[:, None], 0.25 * col + 0.75, col)

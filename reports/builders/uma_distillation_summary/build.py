@@ -1,7 +1,7 @@
 """Build reports/uma_distillation_summary.html from template.html, the chart data in data/ and the network SVGs in svg/.
 
 Sections: overview (shared), System 1 (CPD + N-(p-tolyl)maleimide), System 2 (anthracene + maleic anhydride),
-network architectures. Every chart is inline SVG drawn here, coloured by the page's CSS variables.
+network architectures. Every chart is inline SVG drawn here, colored by the page's CSS variables.
   data/acc.json, data/rdf.json   CPD + N4T chart data (student exp02 vs UMA)
   data/cpd_pdb.json              CPD + N4T box and molecule PDB strings for the 3D views
   data/antma.json                anthracene + MA chart data, from extract_antma.py
@@ -163,7 +163,7 @@ def data_fig(runs, hatch_id):
 
 # ---------------------------------------------------------------- 3D views: box and molecules as PDB strings
 def system_pdbs(path, elements, radii, resname):
-    """Box PDB (molecules whole, centres inside the box) and one centred example per molecule type."""
+    """Box PDB (molecules whole, centers inside the box) and one centered example per molecule type."""
     L = open(path).read().splitlines()
     lo, hi = [float(x) for x in L[5].split()[:2]]
     natoms = int(L[2].split()[0])
@@ -319,7 +319,7 @@ def antma_parts(path=HERE / "data/antma.json"):
 
 # ---------------------------------------------------------------- Speed vs system size (1-GPU benchmarks)
 def scaling_fig(series):
-    """Log-log ns/day vs atoms. series: (label, [(atoms, ns/day)], colour var, dashed, marker 'o'|'s'|'oo' (hollow))."""
+    """Log-log ns/day vs atoms. series: (label, [(atoms, ns/day)], color var, dashed, marker 'o'|'s'|'oo' (hollow))."""
     W, H, L, T, Rr, B = 900, 400, 70, 14, 720, 350
     x0, x1, y0, y1 = np.log10(1000), np.log10(100000), np.log10(0.1), np.log10(10)
     X = lambda v: L + (np.log10(v) - x0) / (x1 - x0) * (Rr - L); Y = lambda v: B - (np.log10(v) - y0) / (y1 - y0) * (B - T)
@@ -371,7 +371,7 @@ def scaling_parts(path=HERE / "data/scaling.json"):
     o.append('</svg>')
     p = {"SCALING_FIG": "\n".join(o)}
     p["SCALING_CAP"] = (
-        "Student: the System 2 model, with the neighbour-list method production uses (all-pairs up to 4,000 atoms, cell list above). "
+        "Student: the System 2 model, with the neighbor-list method production uses (all-pairs up to 4,000 atoms, cell list above). "
         "Hollow rings: the System 1 student, which lies on the same line. UMA: benchmarked on the System 1 box only. "
         "Each point is a 1.5 ps NPT run at the system's production temperature and pressure, timed after the first 0.25 ps (JIT compilation). "
         "Boxes are the 1 ns UMA run's last frame replicated 1×1×1, 3×1×1, 2×2×2, 3×3×3 and 4×4×4.")
@@ -394,7 +394,7 @@ def scaling_parts(path=HERE / "data/scaling.json"):
         '<th>ns/day</th><th>Days for<br>20 ns</th><th>GPU memory<br>(GB)</th><th>vs UMA<br>1 GPU</th><th>vs UMA<br>8 GPUs</th></tr></thead><tbody>'
         + "".join(rows) + "</tbody></table>")
     p["SCALING_TABLE_CAP"] = (
-        "System 2 student on one H200. Bold: the faster neighbour-list method at each size; ns/day, days for 20 ns, memory and the UMA ratios use the "
+        "System 2 student on one H200. Bold: the faster neighbor-list method at each size; ns/day, days for 20 ns, memory and the UMA ratios use the "
         "method production picks (all-pairs up to 4,000 atoms, cell list above). The 4×4×4 all-pairs run was skipped: its all-pairs arrays would need about 250 GB. "
         "UMA ratios compare with UMA on the System 1 box at the same replication (1,360 atoms per copy, 3% more than System 2). "
         f"The System 1 student runs within 3% of these speeds at every size.")
@@ -405,7 +405,7 @@ def scaling_parts(path=HERE / "data/scaling.json"):
 
 # ---------------------------------------------------------------- System 1 size check: 1,360 vs 36,720 atoms
 def line_fig(series, xr, yr, xt, yt, xdec, ydec, xlab, ylab, aria, hlines=(), shade_from=None):
-    """series: (points, colour var, width, dash or None); hlines: (y, colour var, dash, label)."""
+    """series: (points, color var, width, dash or None); hlines: (y, color var, dash, label)."""
     W, H, L, T, Rr, B = 440, 330, 66, 14, 424, 278
     X = lambda v: L + (v - xr[0]) / (xr[1] - xr[0]) * (Rr - L); Y = lambda v: B - (v - yr[0]) / (yr[1] - yr[0]) * (B - T)
     o = [f'<svg viewBox="0 0 {W} {H}" width="100%" style="min-width:360px" role="img" aria-label="{aria}">']

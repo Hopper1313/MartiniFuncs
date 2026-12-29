@@ -47,7 +47,7 @@ Run everything below in a Linux / WSL terminal, from a clone of this repository.
    **Not using UMA?** Every model is optional. Name the ones you want, e.g.
    ```bash
    containers/mlip/fetch_models.sh --accept-asl mace aimnet   # MACE-OMOL and AIMNet2
-   containers/mlip/fetch_models.sh aimnet                     # AIMNet2 only (no licence flag needed)
+   containers/mlip/fetch_models.sh aimnet                     # AIMNet2 only (no license flag needed)
    ```
    Then no Hugging Face account or `HF_TOKEN` is needed. Models you don't fetch show as
    "unavailable" in the page and are skipped by the self-test; GFN2-xTB is always available. The

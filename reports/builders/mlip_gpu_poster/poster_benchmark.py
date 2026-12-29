@@ -25,7 +25,7 @@ REPORTS = HERE.parents[1]
 DIST = HERE.parent / "uma_distillation_summary" / "data"
 MODELS = ["uma_omc", "uma_omol", "mace_omol"]
 MCOL = {"uma_omc": "#257de0", "uma_omol": "#00b894", "mace_omol": "#f47230"}
-SPC = {"ANTCEN": "#257de0", "MLEICA": "#f47230"}        # species colours (carbon atoms in the renders)
+SPC = {"ANTCEN": "#257de0", "MLEICA": "#f47230"}        # species colors (carbon atoms in the renders)
 UMA, STU = "#257de0", "#f47230"
 
 # System 1 densities (g/cm^3, mean and standard error): only in uma_distillation_summary/build.py, CPD_DENSITY

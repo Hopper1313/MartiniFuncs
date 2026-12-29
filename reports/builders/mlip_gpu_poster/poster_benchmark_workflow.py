@@ -127,7 +127,7 @@ def main():
          "cell and atoms relaxed with each foundation\nmodel; compare the cell volume with the CIF")
     _box(ax, xs[2], y1, W, H, 3, "Production MD with UMA",
          f"reactive mixture in NPT: cyclopentadiene +\nN-(p-tolyl)maleimide, {base:,} atoms, 300 K, 10 kbar")
-    _box(ax, xs[2], y2, W, H, 4, "Distil a small student",
+    _box(ax, xs[2], y2, W, H, 4, "Distill a small student",
          "PaiNN network trained on UMA energies,\nforces and stress from UMA's own MD")
     _box(ax, xs[1], y2, W, H, 5, "Check it against UMA",
          "held-out UMA MD frames, not used in\ntraining; UMA is the reference")
@@ -166,7 +166,7 @@ def main():
     ext = min(vol.values()), max(vol.values())
     keynum(ax, xs[1], y1 - 0.05, W, minus(f"{ext[1]:.1f} % to {ext[0]:.1f} %"), "anthracene cell volume vs the CIF")
 
-    # 3: the System 1 MD box, coloured by element
+    # 3: the System 1 MD box, colored by element
     pdb = json.loads((DIST / "data" / "cpd_pdb.json").read_text())["BOX_PDB"]
     box = ase.io.read(StringIO(pdb), format="proteindatabank")      # molecules already drawn whole on the page
     box.cell = [L, L, L]

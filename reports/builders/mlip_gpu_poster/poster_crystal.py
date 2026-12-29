@@ -20,7 +20,7 @@ from structure_draw import draw_structure
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 PAGE = Path(__file__).resolve().parents[2] / "crystal_builder_showcase.html"
-ANT, MAL = "#257de0", "#f47230"                     # species colours (STYLE.md)
+ANT, MAL = "#257de0", "#f47230"                     # species colors (STYLE.md)
 AQUA = "#00b894"
 NAME = {"ANTCEN": "Anthracene", "MLEICA": "Maleic anhydride"}
 SPC = {"ANTCEN": ANT, "MLEICA": MAL}
@@ -128,7 +128,7 @@ def fig_gamma_vs_removal():
     zc = {m: pos[mol == m, 2].mean() for m in set(mol.tolist())}
     top_layer = max(set(layer.tolist()), key=lambda L: np.mean([zc[m] for m in set(mol[layer == L].tolist())]))
     print("slab: top layer", top_layer, "removed molecule", mol_site, flush=True)
-    # deeper layers faded, the exposed layer in full colour; the removed molecule is pointed out
+    # deeper layers faded, the exposed layer in full color; the removed molecule is pointed out
     xy = draw_structure(axs, at, rotation="-90x", highlight=np.where(layer == top_layer)[0], bond_width=1.4)
     sel = mol == mol_site
     tip = xy[sel][np.argmax(xy[sel, 1])]
@@ -136,7 +136,7 @@ def fig_gamma_vs_removal():
                  color=INK, arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.5))
     axs.set_ylim(axs.get_ylim()[0], tip[1] + 11)
     axs.set_title("Anthracene (0 0 1) slab, side view", loc="left", fontsize=16)
-    axs.text(0.5, -0.03, "exposed layer in colour, deeper layers faded",
+    axs.text(0.5, -0.03, "exposed layer in color, deeper layers faded",
              transform=axs.transAxes, ha="center", va="top", fontsize=12, color=INK2)
 
     fig.suptitle("Lowest surface energy is not the easiest molecule to remove", x=0.01, ha="left", fontsize=20,
@@ -158,7 +158,7 @@ ELEV, AZIM = 22, -58
 
 def _faces(w):
     """Group triangles into planar facets (same family, normal and plane offset within tolerance) and order
-    each facet's vertices around its centre (facets of a Wulff shape are convex)."""
+    each facet's vertices around its center (facets of a Wulff shape are convex)."""
     groups = []
     for t in w["tris"]:
         p = np.array(t["p"]).reshape(3, 3)
@@ -247,7 +247,7 @@ def fig_shapes():
     fig.text(0.01, 1.02, "Maleic anhydride's habit depends on the model; anthracene stays a (0 0 1) plate", ha="left",
              va="top", fontsize=20, fontweight="bold")
     footnote(fig, "UMA-omc. BFDH: 1/d_eff. Wulff: lowest relaxed γ per face from a linear fit over 20–50 Å slabs. "
-             "Growth: rate ∝ |E_att| per molecule (slow vapour growth).\nFaces coloured by Miller family; same view for all six. "
+             "Growth: rate ∝ |E_att| per molecule (slow vapor growth).\nFaces colored by Miller family; same view for all six. "
              "Anthracene Wulff: (0 0 1) 32.7 % only narrowly ahead of (1 1 0) 30.1 %.", y=0.05)
     save(fig, "12_three_crystal_shapes")
 
@@ -352,7 +352,7 @@ def fig_interface():
     fig.suptitle("Anthracene (1 1 0) on maleic anhydride (1 0 0) T2: trading strain for alignment", x=0.01, ha="left",
                  fontsize=20, fontweight="bold", y=1.02)
     footnote(fig, "Preliminary: rigid, unrelaxed bulk-terminated slabs (no interface relaxation or MD). Coincident cells ≤ 1500 Å², ≤ 3 % strain. "
-             "Black/aqua: counts in the built 18 Å interfaces;\ngrey: best registry of each cell from a 0.02 grid search "
+             "Black/aqua: counts in the built 18 Å interfaces;\ngray: best registry of each cell from a 0.02 grid search "
              "(page's rule: C=C ≤ 30° and ≤ 1.5 Å in plane from C9···C10). "
              f"Screening of the pick gave {P['picks']['aligned']['lined_up_best']} of 28. MA = maleic anhydride.", y=0.0)
     save(fig, "13_interface_strain_vs_alignment")

@@ -181,7 +181,7 @@ function strainMat(j, d) {
   return e;
 }
 
-/* reference geometry: molecules wrapped into a box centred on them (as on the elasticity page) */
+/* reference geometry: molecules wrapped into a box centered on them (as on the elasticity page) */
 const GEO = {};
 for (const [code, c] of Object.entries(D)) {
   const nm = Math.max(...c.mol) + 1, inv = invert3(c.cell), L = c.cell;
@@ -197,13 +197,13 @@ for (const [code, c] of Object.entries(D)) {
   const origin = lat(o), centre = add(origin, scl(add(add(L[0], L[1]), L[2]), 0.5));
   GEO[code] = { nm, pos, coms, origin, centre };
 }
-// strained positions; the strain is applied about the box centre so the picture stays in place (a homogeneous
+// strained positions; the strain is applied about the box center so the picture stays in place (a homogeneous
 // strain about another point differs only by a rigid translation)
 function strained(code, F, start) {
   const c = D[code], g = GEO[code], cen = g.centre;
   const map = r => add(cen, mulRF(sub(r, cen), F));
   if (start === "affine") return g.pos.map(map);
-  const shift = g.coms.map(m => sub(map(m), m));               // rigid: each molecule translated with its centre of mass
+  const shift = g.coms.map(m => sub(map(m), m));               // rigid: each molecule translated with its center of mass
   return g.pos.map((p, i) => add(p, shift[c.mol[i]]));
 }
 function boxEdges(origin, L) {
@@ -267,7 +267,7 @@ function renderFlat(F) {
   });
   out += `<g font-size="12" fill="${ink}"><text x="${W - 8}" y="${H - 8}" text-anchor="end">${AX[h]} →</text><text x="8" y="16">↑ ${AX[v]}</text></g>`;
   svg.innerHTML = out;
-  document.getElementById("flat-note").innerHTML = `Looking down the ${AX[3 - h - v]} axis. Dashed: reference cell; solid: strained cell; open circles: molecular centres before, filled: after. ${a === b ? `A normal strain stretches${ST.sign < 0 ? " (here: compresses)" : ""} the cell along ${AX[a]} only.` : `A shear strain tilts the cell in the ${AX[a]}${AX[b]} plane: ε<sub>${AX[a]}${AX[b]}</sub> = ε<sub>${AX[b]}${AX[a]}</sub> = δ/2, so the angle between ${AX[a]} and ${AX[b]} changes by γ = δ.`}`;
+  document.getElementById("flat-note").innerHTML = `Looking down the ${AX[3 - h - v]} axis. Dashed: reference cell; solid: strained cell; open circles: molecular centers before, filled: after. ${a === b ? `A normal strain stretches${ST.sign < 0 ? " (here: compresses)" : ""} the cell along ${AX[a]} only.` : `A shear strain tilts the cell in the ${AX[a]}${AX[b]} plane: ε<sub>${AX[a]}${AX[b]}</sub> = ε<sub>${AX[b]}${AX[a]}</sub> = δ/2, so the angle between ${AX[a]} and ${AX[b]} changes by γ = δ.`}`;
 }
 
 function matHTML(M, hotFn) { return M.flat().map((x, k) => `<span class="${hotFn(Math.floor(k / 3), k % 3) ? "hot" : ""}">${Math.abs(x) < 1e-12 ? "0" : f(x, 3)}</span>`).join(""); }
@@ -284,7 +284,7 @@ function renderRecipe() {
     : `Strain component ${j} is the shear ${AX[a]}${AX[b]}: ε<sub>${AX[a]}${AX[b]}</sub> = ε<sub>${AX[b]}${AX[a]}</sub> = ${sg > 0 ? "+" : "−"}δ/2 (engineering shear γ = ${sg > 0 ? "+" : "−"}δ).`) +
     ` Matrices shown at the exaggerated δ = ${(100 * ST.exag).toFixed(0)} %; the calculation uses δ = ${(100 * d).toFixed(1)} %.`;
   document.getElementById("start-note").innerHTML = ST.start === "rigid"
-    ? "Rigid-molecule start (used for the recommended tensor): each molecule's centre of mass moves with the cell, but the molecule itself is only translated, so no bond is stretched before the relaxation begins."
+    ? "Rigid-molecule start (used for the recommended tensor): each molecule's center of mass moves with the cell, but the molecule itself is only translated, so no bond is stretched before the relaxation begins."
     : "Affine start (used as a cross-check): every atom moves with the cell, so the molecules are stretched along with it. The relaxation then has to undo the bond strain, which costs more steps but lands on the same answer (within 0.6 GPa).";
   document.getElementById("start-eq").textContent = ST.start === "rigid" ? "r′ = r + (r_com · F − r_com)   for every atom r of a molecule" : "r′ = r · F   for every atom";
   document.getElementById("fmax").textContent = c.fmax;

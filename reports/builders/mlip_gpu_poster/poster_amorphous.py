@@ -242,7 +242,7 @@ def fig_glass_rearranges():
     idx = a.arrays["mol_id"] == mol
     d = a[idx].get_center_of_mass(); d /= np.linalg.norm(d)
     a.rotate(d, (1.0, 0.0, 0.0))              # pulled molecule on the right-hand edge of the blob
-    # cross-section: whole molecules whose centre lies within 6 A of the pulled molecule's depth
+    # cross-section: whole molecules whose center lies within 6 A of the pulled molecule's depth
     z0, mol_ids = a[idx].get_center_of_mass()[2], a.arrays["mol_id"]
     keep = [m for m in np.unique(mol_ids) if abs(a[mol_ids == m].get_center_of_mass()[2] - z0) < 6.0]
     a = a[np.isin(mol_ids, keep)]
@@ -250,7 +250,7 @@ def fig_glass_rearranges():
     draw_structure(axr, a, highlight=np.where(idx)[0])
     axr.set_axis_off()
     axr.set_title("a collapsed site (12 Å slice, intact)", fontsize=15, fontweight="bold", loc="center", pad=6)
-    axr.text(0.5, -0.04, f"anthracene, exposure {100 * row['exposure']:.0f} %\nneighbours moved up to "
+    axr.text(0.5, -0.04, f"anthracene, exposure {100 * row['exposure']:.0f} %\nneighbors moved up to "
              f"{row['max_displacement_A']:.1f} Å into the hole", transform=axr.transAxes, ha="center", va="top",
              fontsize=13, color=INK)
 

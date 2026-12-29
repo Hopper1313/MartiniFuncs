@@ -52,7 +52,7 @@ interface.write("interface.extxyz")
 | `max_atoms` | raise instead of building something larger |
 | `vacuum` | Angstrom along z; c is perpendicular to the surface |
 
-Molecules belong to layers by centre of mass, so slabs are always stoichiometric and never cut
+Molecules belong to layers by center of mass, so slabs are always stoichiometric and never cut
 a molecule. The top face is (h k l), the bottom (-h -k -l); `flip_slab` turns a slab over.
 
 ### Interfaces for collisions
@@ -62,7 +62,7 @@ least strained). `build_interface` puts B above A. By default B's bottom face (-
 A's top face (h k l). To bring B's (h k l) face down instead, match and build with
 `flip_slab(b)`: flipping mirrors the in-plane lattice, so it must be done before matching.
 `strain_fraction` puts the strain all in B (1), all in A (0) or splits it (0.5). With
-`rigid_molecules=True` only molecular centres move with the strain, so no bond is stretched,
+`rigid_molecules=True` only molecular centers move with the strain, so no bond is stretched,
 but the in-plane spacing of the molecules changes by up to the lattice mismatch.
 
 `strain_fraction=None` strains neither slab: the cell is A's, B is only rotated and keeps its own
@@ -286,7 +286,7 @@ The Wulff shape is the equilibrium shape. Two other questions need other quantit
 **Which planes a crystal breaks along** (milling, impact). Use the cleavage work W<sub>cl</sub> = 2γ
 of the relaxed surfaces: the Griffith energy per area of a new crack. Surface molecules relax within
 picoseconds, about the time a fast crack tip needs to cross one molecular spacing, and fragments have
-far longer than that afterwards. Take γ from the relaxed linear fit over 20–50 Å slabs. The
+far longer than that afterward. Take γ from the relaxed linear fit over 20–50 Å slabs. The
 unrelaxed 2γ (`surface_energy(..., relax=False)`) is the ideal brittle-cleavage limit, an upper
 bound for atoms that cannot respond while the crack passes.
 
@@ -313,7 +313,7 @@ E<sub>att</sub> in kJ/mol):
 - **Anthracene:** (0 0 1) is both the easiest cleavage plane and the slowest-growing face, which matches its known (0 0 1) plate habit and flaky cleavage. The equilibrium shape does not show this.
 - **Relaxed or unrelaxed:** for anthracene it makes no difference (at most 3 mJ/m²). For maleic anhydride relaxation lowers 2γ by 8–35 mJ/m² and reorders the planes: (1 0 0) T2 overtakes (1 0 1) T0, and (1 2 0) T1 and (1 1 0) T1 move ahead of (0 0 1) T0.
 - **Maleic anhydride:** the two measures differ. Per area, (1 0 0) and (1 0 1) cleave most easily. Per molecule, (0 1 0) attaches most weakly, because its 11 Å slices hold more molecules per area. For fracture experiments the per-area W<sub>cl</sub> is the relevant measure.
-- **After fracture:** fragment surfaces relax locally, but at room temperature molecules don't move far enough to reshape a fragment towards the Wulff shape.
+- **After fracture:** fragment surfaces relax locally, but at room temperature molecules don't move far enough to reshape a fragment toward the Wulff shape.
 
 ## Caveats
 

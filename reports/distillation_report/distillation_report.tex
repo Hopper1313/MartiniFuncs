@@ -80,7 +80,7 @@ adduct boxes).}
 \caption{\textbf{Products and shear.} (a) Flow stress at $10^9$\pers{} (strain $\ge0.2$): small symbols are
 replicas, large symbols mean $\pm$ SEM, labels give the offset from UMA. (b) Force error on held-out NPT frames of
 adduct boxes, for students trained on reactants only and for candidate A; sheared frames are similar. (c) Elastic constants with
-molecules held rigid (centres of mass follow the strain), relative to UMA; filled: \sone, open: \stwo.}
+molecules held rigid (centers of mass follow the strain), relative to UMA; filled: \sone, open: \stwo.}
 \label{fig:shear}
 \end{figure*}
 
@@ -92,11 +92,11 @@ NPT runs at lower and higher pressure (5/15 and 15/35\,kbar), and 70\,ps of UMA 
 training, 10\,ps held out).
 
 \subsection{What we changed, and why.}
-\textit{(i) Stress weight.} With the recipe's default the stress loss is normalised by the force RMS and carries only
+\textit{(i) Stress weight.} With the recipe's default the stress loss is normalized by the force RMS and carries only
 $\sim$0.2\% of the loss. Our first \sone{} student (exp01) then ran 0.28\% less dense than UMA because of a $+$124\,bar
-pressure bias. Normalising stress by its own RMS (exp02, a $195\times$ larger weight) removed the bias.
+pressure bias. Normalizing stress by its own RMS (exp02, a $195\times$ larger weight) removed the bias.
 \textit{(ii) Products and flow (retrain~2).} We added freshly packed boxes at 25\% and 100\% conversion to adduct
-(endo:exo 1:1 for \sone; the \stwo{} adduct has a single form), each compressed and equilibrated with UMA, plus UMA frames from $10^9$\pers{} shear and UMA-relabelled
+(endo:exo 1:1 for \sone; the \stwo{} adduct has a single form), each compressed and equilibrated with UMA, plus UMA frames from $10^9$\pers{} shear and UMA-relabeled
 frames visited by the student. \sone{} also received $\pm$2\% strained frames. Candidate A keeps the 5.1\,\AA{} cutoff;
 candidate B uses UMA's 6\,\AA.
 
@@ -104,8 +104,8 @@ candidate B uses UMA's 6\,\AA.
 The student runs in LAMMPS through \texttt{fennol\_fc.py}, which follows the same \texttt{fix external} contract as UMA.
 Forces from inside LAMMPS match an independent recompute to $3\times10^{-4}$\,eV/\AA{}, and the LAMMPS pressure matches
 the model's to 0.005\,bar. NVE drift is 2.1\,meV/atom/ns, and box flips under shear are handled. FeNNol's default
-neighbour list (all pairs $\times$ 27 images) scales as $O(N^2)$ in memory. We replaced it with a minimum-image list up to
-4,000 atoms and a cell list above that, which gave $+40\%$ speed at 1,360 atoms and linear scaling. Two UMA-driver fixes matter for production: a failed force call (e.g.\ out of GPU memory) now stops the run instead of continuing silently with zero forces, and (\stwo{} pipeline) the external fix is defined before the barostat, which avoids an uninitialised-virial crash at step 0.
+neighbor list (all pairs $\times$ 27 images) scales as $O(N^2)$ in memory. We replaced it with a minimum-image list up to
+4,000 atoms and a cell list above that, which gave $+40\%$ speed at 1,360 atoms and linear scaling. Two UMA-driver fixes matter for production: a failed force call (e.g.\ out of GPU memory) now stops the run instead of continuing silently with zero forces, and (\stwo{} pipeline) the external fix is defined before the barostat, which avoids an uninitialized-virial crash at step 0.
 
 \section{Results}
 \subsection{Speed (Fig.~\ref{fig:speed}).}

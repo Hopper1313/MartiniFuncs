@@ -52,7 +52,7 @@ def save(fig, name):
 def fig_scaling():
     base = S["student"]["sys1"]["base"]
     st = S["student"]["sys1"]
-    stu = [max(v for v in (a, b) if v) for a, b in zip(st["minimage"]["sps"], st["cell"]["sps"])]   # faster neighbour mode per size
+    stu = [max(v for v in (a, b) if v) for a, b in zip(st["minimage"]["sps"], st["cell"]["sps"])]   # faster neighbor mode per size
     n = np.array([base * m for m in MULT])
     u1 = [(x, v) for x, v in zip(n, S["uma_sys1"]["gpu1"]) if v]
     u8 = [(x, v) for x, v in zip(n, S["uma_sys1"]["gpu8"]) if v]
@@ -61,7 +61,7 @@ def fig_scaling():
     ax.plot(n, np.array(stu) * NS_DAY, "-o", color=STU, lw=2.5, ms=9, mec=SURF, mew=2, zorder=3)
     ax.plot(*zip(*[(x, v * NS_DAY) for x, v in u8]), "-s", color=UMA, lw=2.5, ms=9, mec=SURF, mew=2, zorder=3)
     ax.plot(*zip(*[(x, v * NS_DAY) for x, v in u1]), "--s", color=UMA, lw=2.5, ms=9, mfc=SURF, mew=2, zorder=3)
-    # direct labels, centred over / under each line's first point
+    # direct labels, centered over / under each line's first point
     lab = dict(textcoords="offset points", ha="center", fontsize=15, fontweight="bold", color=INK)
     ax.annotate("Student, 1 GPU", (n[0], stu[0] * NS_DAY), xytext=(0, 16), **lab)
     ax.annotate("UMA, 8 GPUs", (u8[0][0], u8[0][1] * NS_DAY), xytext=(0, 16), **lab)

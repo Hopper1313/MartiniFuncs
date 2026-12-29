@@ -162,7 +162,7 @@ def fig_softness():
     foot(fig, f"Static 0 K, anthracene. ν and K/G are Hill averages of each relaxed C. UMA-omc numerical checks pass: "
               f"stress = −dE/dε to {1000 * c['A']:.1f} MPa, 2×2×2 supercell,\nrattled re-relaxation, all strained cells "
               f"converged (supercell and rattle tests run for UMA-omc only). The softness is the model's physics, "
-              f"not a numerical artefact.", y=-0.1)
+              f"not a numerical artifact.", y=-0.1)
     save(fig, "7_anthracene_softness")
 
 

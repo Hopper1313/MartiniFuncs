@@ -34,7 +34,7 @@ def species_of(a):
 
 
 def wrap_molecules(a):
-    """Shift each whole molecule by lattice vectors so its centre of mass lies inside the cell (periodic
+    """Shift each whole molecule by lattice vectors so its center of mass lies inside the cell (periodic
     directions only). MD leaves molecules wherever they drifted, often far outside the drawn cell."""
     cell, pbc = a.cell.array, a.pbc
     inv = np.linalg.inv(cell)

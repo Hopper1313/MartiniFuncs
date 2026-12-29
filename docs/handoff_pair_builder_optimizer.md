@@ -45,9 +45,9 @@ README) and `docs/workflow_guide.md`. `examples/04_old_backup.ipynb` stays untra
 - **Builder mode:** sliders drive one X3D `Transform` (`#anhydride-placement`) around the MA scene, a rigid placement.
 - **Optimization frames:** every atom moves individually.
   - `scene()` ties each McUtils sphere to its atom.
-  - Each bond cylinder is tied to its two atoms: `i, j` (atoms), `t` (centre fraction along the bond),
+  - Each bond cylinder is tied to its two atoms: `i, j` (atoms), `t` (center fraction along the bond),
     `s` (height / bond length), `o2, o3` (sideways offset of double-bond cylinders, in a frame oriented by
-    neighbour `k`).
+    neighbor `k`).
   - JS `showPerAtom(P)` rebuilds translation, rotation and height from coordinates.
     `showRigid()` restores the stored attributes when returning to the builder.
 - **Forming C···C pairs** (minimax matching) are drawn as an orange `LineSet` (`#forming-coords`), not as bonds.
@@ -60,7 +60,7 @@ README) and `docs/workflow_guide.md`. `examples/04_old_backup.ipynb` stays untra
   - Settings: model, constraint (fix forming distances [default] / restrain them, harmonic k / fix selected
     atoms / none), optimizer (BFGS, LBFGS, FIRE, Sella minimum, Sella TS), fmax, steps, charge, spin.
   - It optimizes the *shown* geometry, which can be a builder pose or an optimization frame.
-  - It polls the job, streams frames, plots an energy trace, and has a frame slider and "Back to builder".
+  - It polls the job, streams frames, plots an energy trace, and has a frame slider and "Back to builder."
   - Exports: the shown XYZ, or the whole path as multi-frame XYZ.
 - **Offline:** opened as a file, the optimizer panel shows "offline" and is disabled.
 - **Reference table:** flexible UMA reactant complex, TS and product (`reference_entries`).
@@ -130,7 +130,7 @@ README) and `docs/workflow_guide.md`. `examples/04_old_backup.ipynb` stays untra
 ## Added in the second session (2026-11-03)
 
 1. **Saved results** (page "Saved results" panel + server `ResultStore`).
-   - Every finished job (converged, step limit, or cancelled with frames) is saved automatically:
+   - Every finished job (converged, step limit, or canceled with frames) is saved automatically:
      id, name, created, job, model, charge, spin, optimizer, fmax_target, max_steps, constraint (mode, pairs,
      targets — start distances, also recorded for fix_distances —, k, atoms), status, converged, steps,
      energy (model energy: restraint removed), restraint_energy, fmax, fmax_kind (`raw` for Sella,
@@ -149,7 +149,7 @@ README) and `docs/workflow_guide.md`. `examples/04_old_backup.ipynb` stays untra
 2. **Product reference:** `reference_structure("product")` with `pair_role`; "UMA product" in the reference
    table, as a Show-able result and as a rigid preset (height 1.90, fold 30.1). UMA energies vs the complex:
    TS +0.913 eV (+21.05 kcal/mol), product −1.173 eV (−27.06), separated reactants +0.426 eV (+9.83).
-3. **Forming C–C bonds:** two cylinders (`forming-bond-K` in `forming-bond-switch-K`), radius and colour
+3. **Forming C–C bonds:** two cylinders (`forming-bond-K` in `forming-bond-switch-K`), radius and color
    copied from a McUtils C–C bond (`forming_bond_markup`), placed per shown geometry from the minimax pairs
    of `metrics(P)`. View bar: forming C···C `auto` (default: bond below the cutoff, else line) / `line` /
    `bond` / `off`, cutoff default 1.8 Å. Works in builder poses, frames and references (product → bonds).

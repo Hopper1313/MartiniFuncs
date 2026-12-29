@@ -116,7 +116,7 @@ svg text { font-family: var(--font-body); }
       <div class="panel"><h3>Energy against how exposed the molecule was</h3><div id="po-scatter"></div></div>
     </div>
     <div class="panel"><h3>Every pull-off</h3><div class="scroll"><table id="po-table"></table></div>
-      <p class="note">Exposure: solvent-accessible area as a fraction of the isolated molecule's. Max shift: the largest atom displacement in the hole relaxation; above 2 Å (red) neighbours moved into the hole or the glass rearranged. Intact shift: reinserted minus original intact energy (kJ/mol); negative means the glass found a lower arrangement, which the corrected value removes.</p></div>
+      <p class="note">Exposure: solvent-accessible area as a fraction of the isolated molecule's. Max shift: the largest atom displacement in the hole relaxation; above 2 Å (red) neighbors moved into the hole or the glass rearranged. Intact shift: reinserted minus original intact energy (kJ/mol); negative means the glass found a lower arrangement, which the corrected value removes.</p></div>
   </section>
 
   <section>
@@ -216,7 +216,7 @@ function renderCallout() {
     <p>Removing a molecule lets the glass around the hole slide into a lower-energy packing; that released energy belongs to the glass, not to the molecule. The relaxed (adiabatic) energy is therefore measured against the <b>reinserted</b> structure: the molecule is put back into the relaxed hole, that region is minimized again, and the lower of the two intact energies is the reference.</p>
     <ul style="margin:0;padding-left:18px;display:grid;gap:4px">
       <li><b>${corr.length} sites corrected</b>, none negative: anthracene ${rng("anthracene")} kJ/mol, maleic anhydride ${rng("maleic_anhydride")} kJ/mol. At ${lower.length} of them the reinserted structure was lower than the original, by up to ${Math.abs(Math.min(0, ...corr.map(r => r.basin_shift_kJ_mol))).toFixed(0)} kJ/mol: the glass's own rearrangement, now removed.</li>
-      ${col.length ? `<li><b>${col.length} sites could not be corrected:</b> the hole closed so far that the molecule overlaps its neighbours when put back (closest contact ${Math.min(...col.map(r => r.reinsert_min_distance_start_A)).toFixed(1)}–${Math.max(...col.map(r => r.reinsert_min_distance_start_A)).toFixed(1)} Å). They are mostly partly buried molecules (exposure ${Math.min(...col.map(r => r.exposure)).toFixed(2)}–${Math.max(...col.map(r => r.exposure)).toFixed(2)}), so the relaxed distribution under-represents buried sites; their vertical energies are still valid.</li>` : ""}
+      ${col.length ? `<li><b>${col.length} sites could not be corrected:</b> the hole closed so far that the molecule overlaps its neighbors when put back (closest contact ${Math.min(...col.map(r => r.reinsert_min_distance_start_A)).toFixed(1)}–${Math.max(...col.map(r => r.reinsert_min_distance_start_A)).toFixed(1)} Å). They are mostly partly buried molecules (exposure ${Math.min(...col.map(r => r.exposure)).toFixed(2)}–${Math.max(...col.map(r => r.exposure)).toFixed(2)}), so the relaxed distribution under-represents buried sites; their vertical energies are still valid.</li>` : ""}
       ${DET ? `<li><b>${DET} molecule${DET > 1 ? "s" : ""}</b> drifted off a blob during the melt (fully exposed, bound by under 5 kJ/mol) and ${DET > 1 ? "are" : "is"} left out: not surface sites.</li>` : ""}
       ${raw.length ? `<li><b>${raw.length} sites</b> from pilot 2's porous slab were not redone and are shown uncorrected; that slab is not usable either way.</li>` : ""}
     </ul>`;
@@ -300,7 +300,7 @@ function scatter() {
   }
   el.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pull-off energy against exposure">${s}</svg>
     <div class="legend"><span><span class="sw" style="background:var(--ant)"></span>anthracene</span><span><span class="sw" style="background:var(--mal)"></span>maleic anhydride</span><span>○ vertical · ● relaxed (corrected)</span><span>dashed: |E_latt|</span></div>
-    <p class="note">Both fall as exposure rises: the more of a molecule faces vacuum, the fewer neighbours hold it. Collapsed-hole sites have no relaxed point here.</p>`;
+    <p class="note">Both fall as exposure rises: the more of a molecule faces vacuum, the fewer neighbors hold it. Collapsed-hole sites have no relaxed point here.</p>`;
   el.querySelectorAll("[data-t]").forEach(c => { c.addEventListener("mousemove", e => showTip(e, c.dataset.t)); c.addEventListener("mouseleave", hideTip); });
 }
 function poTable() {
@@ -354,7 +354,7 @@ function renderStage() {
   };
   m.setStyle({}, { stick: { radius: 0.12, colorfunc: col }, sphere: { scale: 0.18, colorfunc: col } });
   if (s.cell && ST.images) {
-    // neighbouring periodic copies along a and b, drawn thin and faded (a slab has vacuum along c; for a box,
+    // neighboring periodic copies along a and b, drawn thin and faded (a slab has vacuum along c; for a box,
     // copies on all six sides hide the cell itself)
     const [a, b, c] = s.cell, lines = [];
     const bg = css("--soft"), shifts = [];
@@ -383,7 +383,7 @@ function renderStage() {
     (r.mal ? `<span><span class="sw" style="background:${mal}"></span>maleic anhydride (oxygen redder)</span>` : "") +
     (pulled.size ? "<span>faded: molecules not pulled off</span>" : "") +
     (s.cell && ST.images ? `<span>thin: periodic copies along a and b</span>` : "") +
-    (s.cell ? "<span>grey box: periodic cell</span>" : ST.stage === "packed" ? "<span>faint sphere: packing sphere (wall during MD)</span>" : "");
+    (s.cell ? "<span>gray box: periodic cell</span>" : ST.stage === "packed" ? "<span>faint sphere: packing sphere (wall during MD)</span>" : "");
   const facts = [["Molecules", nmol], ["Atoms", s.els.length]];
   if (s.packing_density && ST.stage === "packed") facts.push(["Packing density", s.packing_density.toFixed(2) + " g/cm³"]);
   if (s.sphere_radius && ST.stage === "packed") facts.push(["Wall radius", s.sphere_radius.toFixed(1) + " Å"]);

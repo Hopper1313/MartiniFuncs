@@ -67,7 +67,7 @@ def placement(x):
 
 
 def relative(x, F):
-    """Squeeze (along the line of centres; < 0 pushes together), shear magnitude (eV/A), COM distance (A)."""
+    """Squeeze (along the line of centers; < 0 pushes together), shear magnitude (eV/A), COM distance (A)."""
     ma, mb = masses[A].sum(), masses[B].sum()
     ca = (masses[A, None] * x[A]).sum(0) / ma
     cb = (masses[B, None] * x[B]).sum(0) / mb
@@ -176,7 +176,7 @@ averaged, excluded = {}, []
 for r in sorted(records(WORK / "mean_force_run"), key=lambda r: r["molecule_pair"]):
     key = tuple(r["atoms"])
     letter = letters.setdefault(key, chr(ord("A") + len(letters)))
-    if not r["label_fits"]:                                     # relaxed onto the wrong symmetry labelling: not comparable
+    if not r["label_fits"]:                                     # relaxed onto the wrong symmetry labeling: not comparable
         excluded.append(letter)
         continue
     averaged.setdefault(letter, {})[r["variant"]] = dict(
@@ -661,15 +661,15 @@ molecular dynamics change its barrier, with and without those molecules present.
 
 <div class="tiles">
   <div class="tile"><div class="v">@@AV_CHANGE@@</div><div class="l"><span class="badge">No shell</span> Barrier change, kcal/mol: isolated pair under the environment force, averaged over 1 ns and held constant (@@AV_N@@ molecule pairs)</div></div>
-  <div class="tile"><div class="v">@@FR_CHANGE@@</div><div class="l"><span class="badge">With shell</span> Barrier change, kcal/mol: pair optimized among its real neighbours, outer ones frozen (@@FR_N@@ molecule pairs)</div></div>
+  <div class="tile"><div class="v">@@FR_CHANGE@@</div><div class="l"><span class="badge">With shell</span> Barrier change, kcal/mol: pair optimized among its real neighbors, outer ones frozen (@@FR_N@@ molecule pairs)</div></div>
   <div class="tile"><div class="v">@@ZERO@@</div><div class="l">Zero-force barrier, gas phase (UMA), kcal/mol</div></div>
   <div class="tile"><div class="v">@@NPAIRS@@</div><div class="l">MD entries: @@NMOL@@ distinct molecule pairs in the last 5 frames of a 1 ns NPT run</div></div>
 </div>
 <p><b>Without the shell</b> (part 1) the surroundings act on the isolated pair only as a force. <b>With the shell</b> (part 2)
-the neighbouring molecules are there.</p>
+the neighboring molecules are there.</p>
 <p><b>The two estimates disagree in sign, so the effect of the surroundings on this barrier is not settled.</b> The
 averaged force lowers it only if the push stays the same all the way to the TS, and a direct test finds that it does
-not for individual pairs. The frozen shell raises it, but part of that may come from the neighbours settling differently
+not for individual pairs. The frozen shell raises it, but part of that may come from the neighbors settling differently
 around the reactant and the TS. Errors are standard errors over molecule pairs.</p>
 
 <h2>System</h2>
@@ -683,7 +683,7 @@ around the reactant and the TS. Errors are standard errors over molecule pairs.<
 </ul>
 
 <h2 class="part">1. Without the shell: the pair under a force</h2>
-<p>No neighbouring molecules are present in any calculation of this part. The surroundings enter only through the force
+<p>No neighboring molecules are present in any calculation of this part. The surroundings enter only through the force
 F<sub>ext</sub> they exerted on the pair in the MD.</p>
 <h3>Method</h3>
 <ol>
@@ -691,7 +691,7 @@ F<sub>ext</sub> they exerted on the pair in the MD.</p>
   <li><b>F_int</b>: the force from the pair alone (UMA on the isolated pair).</li>
   <li><b>F_ext = F_MD − F_int</b>: the force the environment exerts on the pair.</li>
   <li><b>Projection</b>: of the two molecules' 12 rigid motions only the <i>squeeze</i> (moving them together or apart
-      along the line between their centres of mass) keeps its force; the pair's net force and torque, the two shear
+      along the line between their centers of mass) keeps its force; the pair's net force and torque, the two shear
       directions and the three relative rotations are removed (mass-weighted), and the forces within each molecule
       are kept.</li>
   <li><b>Internal coordinates</b>: the projected F_ext is expressed as generalized forces on 182 internal coordinates
@@ -710,7 +710,7 @@ F<sub>ext</sub> they exerted on the pair in the MD.</p>
             sign. To first order in the force, it is the whole effect.</li>
       </ul>
       The split between the two depends on the geometries it is taken at; their sum is the meaningful number.</li>
-  <li><b>Path for W</b>: each molecule moves as a body from the reactant to the TS: its centre on a straight line, its
+  <li><b>Path for W</b>: each molecule moves as a body from the reactant to the TS: its center on a straight line, its
       orientation turning at a constant rate, its small change of shape blended in.</li>
   <li><b>Averaged force</b>: steps 1–5 for every 4 ps of the 1 ns run in which the pair is in contact, averaged per
       molecule pair; steps 6–8 with that average.</li>
@@ -723,7 +723,7 @@ F<sub>ext</sub> they exerted on the pair in the MD.</p>
 <p><b>Averaged force, held constant: @@AV_CHANGE@@ kcal/mol</b> (@@AV_STRAIN@@ from strain, @@AV_MWORK@@ from
 −∫F<sub>ext</sub>·dx); negative in @@AV_NEG@@ of @@AV_N@@ molecule pairs. Averaging removes most of the noise: the two
 halves of the run differ by @@HALF_GAP@@ kcal/mol (RMS). Molecule pair @@EXCLUDED@@ is left out because its optimization ended in a
-different symmetry-equivalent labelling of the atoms than its force was expressed in. Pairs @@EXTRA@@ are in contact
+different symmetry-equivalent labeling of the atoms than its force was expressed in. Pairs @@EXTRA@@ are in contact
 during the run but not in the last 5 frames, so they have no other results here.</p>
 <h3>Single-frame forces, per molecule pair</h3>
 @@CHART_BARRIERS@@
@@ -778,18 +778,18 @@ pair in the barrier chart opens it here.</p>
 </div>
 
 <h3>The @@NDISS@@ dissociated pairs</h3>
-<p>In these pairs the environment's squeeze points <i>outward</i> in the analysed frame, so under a constant outward
+<p>In these pairs the environment's squeeze points <i>outward</i> in the analyzed frame, so under a constant outward
 force the isolated pair separates and no barrier can be defined. Three of the four are among the most loosely
-contacting pairs (centres of mass about 5 Å apart), where the pair's own repulsion is nearly zero and F_ext along the
-line of centres follows the instantaneous thermal force. No shell molecule sits in the gap between ANT and MA in
+contacting pairs (centers of mass about 5 Å apart), where the pair's own repulsion is nearly zero and F_ext along the
+line of centers follows the instantaneous thermal force. No shell molecule sits in the gap between ANT and MA in
 these pairs. The squeeze is inward on average at every separation:</p>
-<table><thead><tr><th class="left">Centre-of-mass distance</th><th>Pairs</th><th>Mean squeeze of F_ext (eV/Å)</th>
+<table><thead><tr><th class="left">Center-of-mass distance</th><th>Pairs</th><th>Mean squeeze of F_ext (eV/Å)</th>
 <th>Outward</th><th>Mean squeeze of F_int (eV/Å)</th></tr></thead><tbody>@@BIN_ROWS@@</tbody></table>
 <table><thead><tr><th class="left">Pair</th><th>Frame</th><th>Squeeze (eV/Å)</th><th>COM distance (Å)</th>
 <th>Reactant MA offset from middle ring (Å)</th></tr></thead><tbody>@@DISS_ROWS@@</tbody></table>
 <p>Across all pairs F_ext pushes the molecules together in @@INWARD@@ of @@NPAIRS@@ (mean squeeze
 @@SQ_EXT@@ eV/Å); the pair's own contact repulsion (F_int, @@SQ_INT@@ eV/Å) balances it, and the total MD force along
-the line of centres averages @@SQ_MD@@ eV/Å, as expected under pressure.</p>
+the line of centers averages @@SQ_MD@@ eV/Å, as expected under pressure.</p>
 
 <h3>All entries without the shell (single-frame forces)</h3>
 <div class="scroll"><table>
@@ -801,18 +801,18 @@ the line of centres averages @@SQ_MD@@ eV/Å, as expected under pressure.</p>
 @@PAIR_TABLE@@
 </tbody></table></div>
 <p class="caveat">Energies in kcal/mol. Squeeze and shear are F_ext's relative force along and across the line of
-centres at the MD geometry (squeeze &lt; 0 pushes together). MA offset: lateral distance of MA's C=C midpoint from the
-centre of anthracene's middle ring.</p>
+centers at the MD geometry (squeeze &lt; 0 pushes together). MA offset: lateral distance of MA's C=C midpoint from the
+center of anthracene's middle ring.</p>
 
-<h2 class="part">2. With the shell: the pair among its neighbours</h2>
+<h2 class="part">2. With the shell: the pair among its neighbors</h2>
 <p>The pair is cut out of the MD frame together with every molecule within 6 Å of it. No force is applied; the
-neighbours act on the pair themselves, so there is no separate ∫F<sub>ext</sub>·dx term.</p>
+neighbors act on the pair themselves, so there is no separate ∫F<sub>ext</sub>·dx term.</p>
 <h3>Method</h3>
 <ol>
   <li>The molecules touching the pair relax with it; the ones further out stay frozen at their MD positions.</li>
   <li>TS: scan of both forming C–C distances, then a saddle-point search (P-RFO); valid with exactly one imaginary
       frequency in which both bonds form together.</li>
-  <li>Reactant: relaxed downhill from the TS, so that both start from one arrangement of the neighbours.</li>
+  <li>Reactant: relaxed downhill from the TS, so that both start from one arrangement of the neighbors.</li>
   <li>Barrier = E(TS + shell) − E(R + shell), compared with the gas-phase @@ZERO@@ kcal/mol.</li>
 </ol>
 <h3>Barrier change per molecule pair</h3>
@@ -827,8 +827,8 @@ may therefore be the shell settling into another arrangement rather than the rea
 together. The pair's part is given relative to the gas-phase barrier.</p>
 <table><thead><tr><th class="left">Mean over entries, kcal/mol</th><th>All @@FR_ENTRIES@@</th><th>Shell moved &lt; 0.25 Å (@@N_STILL@@)</th>
 <th>Shell moved more (@@N_MOVED@@)</th></tr></thead><tbody>@@PART_ROWS@@</tbody></table>
-<p><b>The increase comes from the neighbours, not from strain in the pair.</b> At the TS the neighbours are less stable among
-themselves and hold the pair less favourably, mainly where they rearranged between reactant and TS.</p>
+<p><b>The increase comes from the neighbors, not from strain in the pair.</b> At the TS the neighbors are less stable among
+themselves and hold the pair less favorably, mainly where they rearranged between reactant and TS.</p>
 <table><thead><tr><th class="left">Closest gap between van der Waals surfaces, mean (Å)</th><th>Reactant</th><th>TS</th></tr></thead>
 <tbody>@@GAP_ROWS@@</tbody></table>
 <p>On average the pair does not come closer to the frozen molecules at the TS, so a direct clash with them is not the main cause
@@ -837,18 +837,18 @@ adjusting; this has not been tested. The means here are over entries, so the tot
 molecule pairs.</p>
 
 <h3>Is F<sub>ext</sub> constant along the reaction?</h3>
-<p>A test of part 1 using the neighbours of part 2.</p>
+<p>A test of part 1 using the neighbors of part 2.</p>
 <p>F<sub>ext</sub> is known only at the MD geometry, where the pair is still unreacted, and W assumes that it stays the
-same up to the TS. To test this, each entry's path from reactant to TS was placed back among its MD neighbours in 11
-steps, the neighbours touching the pair relaxed at every step, and the real work of the surroundings calculated. The path was
+same up to the TS. To test this, each entry's path from reactant to TS was placed back among its MD neighbors in 11
+steps, the neighbors touching the pair relaxed at every step, and the real work of the surroundings calculated. The path was
 followed in both directions.</p>
 @@CHART_CONSTANCY@@
 <table><thead><tr><th class="left">Work of the surroundings, kcal/mol (&gt; 0 lowers the barrier)</th><th>Mean</th><th>SD</th>
 <th>Correlation with the constant force</th></tr></thead><tbody>@@ENV_ROWS@@</tbody></table>
 <p>For an individual entry the constant force does not predict the real work. The means agree for the motions the force
 method keeps (squeeze and changes within each molecule), but the total depends on the direction the path is followed
-(typically by @@PASS_GAP@@ kcal/mol) because the neighbours settle differently. The test used the single-frame forces, not the averaged ones, and
-paths optimized without the neighbours.</p>
+(typically by @@PASS_GAP@@ kcal/mol) because the neighbors settle differently. The test used the single-frame forces, not the averaged ones, and
+paths optimized without the neighbors.</p>
 
 <h3>All entries with the shell</h3>
 <div class="scroll"><table>
@@ -858,7 +858,7 @@ paths optimized without the neighbours.</p>
 @@FROZEN_TABLE@@
 </tbody></table></div>
 <p class="caveat">Energies in kcal/mol. Pair, shell and contact are the parts of the change. Shell movement: that of the
-relaxing neighbours.</p>
+relaxing neighbors.</p>
 
 <h2 class="part">3. Without and with the shell compared</h2>
 <p>Both methods estimate the same thing: how much the surroundings change the barrier of a given pair of molecules. If they
@@ -876,7 +876,7 @@ are sorted by the result with the shell; only pairs with both results are shown.
       there is not zero (a thermal snapshot).</li>
   <li><b>Constant force.</b> W takes the force at the MD geometry as constant up to the TS, which the test above does not
       support for individual entries.</li>
-  <li><b>One shell arrangement at a time.</b> The frozen shell finds the nearest minimum of the neighbours at 0 K, not
+  <li><b>One shell arrangement at a time.</b> The frozen shell finds the nearest minimum of the neighbors at 0 K, not
       their thermal average, and its outer molecules cannot give way.</li>
 </ul>
 
@@ -885,7 +885,7 @@ are sorted by the result with the shell; only pairs with both results are shown.
   <li><b>Two-way shell check.</b> Reactant and TS searched again from each other's shell arrangement, to separate the
       shell's settling from the reaction.</li>
   <li><b>Loaded boundary</b> instead of a rigid outer shell: outer molecules free to move under their MD forces.</li>
-  <li><b>Umbrella sampling</b>, which averages over the neighbours' arrangements and gives a free-energy barrier.</li>
+  <li><b>Umbrella sampling</b>, which averages over the neighbors' arrangements and gives a free-energy barrier.</li>
   <li><b>Larger systems</b> (≥ 1,320 atoms) and more frames per pair.</li>
 </ul>
 

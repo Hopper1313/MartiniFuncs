@@ -24,7 +24,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Circle
 from structure_draw import draw_structure
 
 PAGE = Path(__file__).resolve().parents[2] / "crystal_builder_showcase.html"
-ANT, MAL = "#257de0", "#f47230"                     # species colours (STYLE.md)
+ANT, MAL = "#257de0", "#f47230"                     # species colors (STYLE.md)
 NAME = {"ANTCEN": "anthracene", "MLEICA": "maleic anhydride"}
 REC = "1,1,0|1,0,0T2"                               # the recommended face pair (page section 4)
 AX_DEG, THR = 30.0, 1.5                             # page's lined-up rule: C=C within 30 deg and 1.5 A in plane
@@ -72,7 +72,7 @@ def species_colors(slab):
 
 def reacting_atoms(at, slab, mol):
     """Anthracene C9/C10 (the two CH carbons of the central ring = the two CH carbons closest to the molecule's
-    centre) and maleic anhydride's alkene carbons (the two C bonded to H), found by geometry. Returns
+    center) and maleic anhydride's alkene carbons (the two C bonded to H), found by geometry. Returns
     {(slab, mol): (i, j)}."""
     Z, P = at.numbers, at.positions
     out = {}
@@ -91,7 +91,7 @@ def reacting_atoms(at, slab, mol):
 
 def contact_layers(at, slab, mol, layers_a, layers_b):
     """Molecules of anthracene's top layer and maleic anhydride's bottom layer (contact.contact_sites uses the
-    builder's layer ids; every layer holds the same number of molecules, so take that many by centre-of-mass
+    builder's layer ids; every layer holds the same number of molecules, so take that many by center-of-mass
     height)."""
     com = {(s, m): at.positions[(slab == s) & (mol == m)].mean(0) for s in (0, 1) for m in np.unique(mol[slab == s])}
     ka = sorted((k for k in com if k[0] == 0), key=lambda k: -com[k][2])
@@ -128,7 +128,7 @@ def subset(at, idx):
 
 
 def soften_edges(ax, lw=0.3):
-    """Thin, tinted atom outlines (draw_structure's dark outlines swamp the fill colour when atoms are tiny)."""
+    """Thin, tinted atom outlines (draw_structure's dark outlines swamp the fill color when atoms are tiny)."""
     for p in ax.patches:
         if isinstance(p, Circle):
             fc = np.array(p.get_facecolor()[:3])
@@ -172,7 +172,7 @@ def _inset(fig, ax, x, y, w, h):
 
 def _wulff(fig, ax, x, y, w, h, code, src="fit"):
     """Small shaded Wulff polyhedron (relaxed-gamma fit) in a 3D inset placed in layout-axes coordinates; faces
-    coloured as in figure 12 (poster_crystal: three highlighted families, other faces grey)."""
+    colored as in figure 12 (poster_crystal: three highlighted families, other faces gray)."""
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
     import poster_crystal as pc
     to_fig = (ax.transData + fig.transFigure.inverted()).transform
@@ -293,7 +293,7 @@ def fig_workflow():
         draw_structure(a, sa.repeat(rep), rotation=rot, bond_width=0.9, radius_scale=0.85, highlight=hot)
         ax.text(xs[3] + 0.25 + 2.65 * k + 1.22, y1 + 1.45, f"anthracene {miller(hkl)}", ha="center", va="top",
                 fontsize=13.5, color=INK, fontweight="bold")
-    keynum(xs[3], y1 - 0.05, W, "exposed vs buried rings", "C9/C10 in full colour")
+    keynum(xs[3], y1 - 0.05, W, "exposed vs buried rings", "C9/C10 in full color")
 
     # 5: the two surface lattices and their coincident cell
     R = P["registry"]; c = next(c for c in R["cells"] if c["aligned"])
@@ -327,7 +327,7 @@ def fig_workflow():
         ax.text(xs[3] + W - 0.4, yy - 0.6, "lined up", fontsize=12.5, color=INK2, ha="right", va="top")
     keynum(xs[3], y2 - 0.05, W, "9 pairs → 1 pick", "least-strained cell lines up nothing")
 
-    # 6: the built interface, side view, coloured by species
+    # 6: the built interface, side view, colored by species
     a = _inset(fig, ax, xs[0] + 0.3, y2 + 0.2, 6.1, 3.95)
     draw_structure(a, at, rotation="-90x", atom_colors=species_colors(slab), radius_scale=0.85, bonds=False,
                    cell=True)
@@ -398,7 +398,7 @@ def fig_recommended():
             f"maleic anhydride rotated {it['rotation_deg']:.1f}°", transform=ax.transAxes, fontsize=15, color=INK,
             va="top", fontweight="bold")
 
-    # zoom on the seam: a thin slice of the two contact layers through lined-up pairs, element colours
+    # zoom on the seam: a thin slice of the two contact layers through lined-up pairs, element colors
     axz = fig.add_subplot(gs[0, 1])
     P = at.positions
     hgt = lambda pr: abs(P[list(react[pr[1]])].mean(0)[2] - P[list(react[pr[0]])].mean(0)[2])

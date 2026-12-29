@@ -1,7 +1,7 @@
 <svg viewBox="0 0 940 778" width="100%" style="min-width:760px;display:block" role="img" aria-label="PaiNN student network drawn as layers of nodes">
 <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="var(--muted)"/></marker></defs>
 <rect x="10" y="10" width="920" height="192" rx="10" fill="var(--panel)" stroke="var(--line)" stroke-width="1.4"/>
-<text x="24" y="32" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">1 · Start: one feature set per atom, one filter per neighbour pair</text>
+<text x="24" y="32" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">1 · Start: one feature set per atom, one filter per neighbor pair</text>
 <rect x="32.3" y="106" width="75.4" height="22" rx="11" fill="var(--panel)" stroke="var(--line)"/>
 <text x="70" y="122" font-size="11.5" fill="var(--ink)" text-anchor="middle">element Z</text>
 <line x1="112" y1="118" x2="140" y2="118" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar3)"/>
@@ -128,7 +128,7 @@
 <text x="870" y="128" font-size="11" fill="var(--muted)" text-anchor="middle">cutoff 5.1 Å</text>
 <rect x="10" y="222" width="920" height="330" rx="10" fill="var(--stu-soft)" stroke="var(--stu)" stroke-width="1.4"/>
 <text x="24" y="244" font-size="13.5" fill="var(--ink)" text-anchor="start" font-weight="600">2 · Interaction layer, repeated 3 times (each with its own weights)</text>
-<text x="24" y="272" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">MESSAGE: atom i gathers from each neighbour j</text>
+<text x="24" y="272" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">MESSAGE: atom i gathers from each neighbor j</text>
 <circle cx="60" cy="313.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <circle cx="60" cy="326.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <circle cx="60" cy="339.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
@@ -138,7 +138,7 @@
 <circle cx="60" cy="391.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <text x="60" y="301.0" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600" class="mono">128</text>
 <text x="60" y="411.0" font-size="11.5" fill="var(--muted)" text-anchor="middle">x_j of</text>
-<text x="60" y="425.0" font-size="11.5" fill="var(--muted)" text-anchor="middle">neighbour j</text>
+<text x="60" y="425.0" font-size="11.5" fill="var(--muted)" text-anchor="middle">neighbor j</text>
 <circle cx="160" cy="313.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <circle cx="160" cy="326.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
 <circle cx="160" cy="339.0" r="4.6" fill="var(--stu)" stroke="var(--panel)" stroke-width="1"/>
@@ -241,7 +241,7 @@
 <text x="384" y="364" font-size="11.5" fill="var(--muted)" text-anchor="start">Δv_ij = r̂_ij · h_vs + V_j · h_vv</text>
 <text x="384" y="380" font-size="11.5" fill="var(--muted)" text-anchor="start">  (vector message, along the bond)</text>
 <rect x="395.0" y="404" width="150.0" height="22" rx="11" fill="var(--panel)" stroke="var(--line)"/>
-<text x="470" y="420" font-size="11.5" fill="var(--ink)" text-anchor="middle">sum over neighbours j</text>
+<text x="470" y="420" font-size="11.5" fill="var(--ink)" text-anchor="middle">sum over neighbors j</text>
 <text x="470" y="444" font-size="11.5" fill="var(--ink)" text-anchor="middle">→ x_msg (128), V_msg (3 × 128)</text>
 <line x1="560" y1="262" x2="560" y2="538" stroke="var(--stu)" stroke-opacity="0.35" stroke-dasharray="4 4"/>
 <text x="576" y="272" font-size="11" fill="var(--muted)" text-anchor="start" class="mono">UPDATE: atom i mixes its own features</text>
